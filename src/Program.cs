@@ -18,6 +18,7 @@ namespace SGCtoys
         public static readonly uint VpnToggleMsg = RegisterWindowMessage("SGCtoys_VpnToggle");
         public static readonly uint BrightnessMsg = RegisterWindowMessage("SGCtoys_Brightness");
         public static readonly uint MixerToggleMsg = RegisterWindowMessage("SGCtoys_MixerToggle");
+        public static readonly uint MonitorsOffMsg = RegisterWindowMessage("SGCtoys_MonitorsOff");
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern uint RegisterWindowMessage(string s);
         [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
@@ -30,13 +31,15 @@ namespace SGCtoys
             bool vpnToggle = Array.IndexOf(args, "--vpn-toggle") >= 0;
             bool mixer = Array.IndexOf(args, "--mixer") >= 0; // AppMixer 창 열기/닫기
             bool bright = Array.IndexOf(args, "--brightness") >= 0;
+            bool monOff = Array.IndexOf(args, "--monitors-off") >= 0; // 모니터 모두 끄기 (+조명), Stream Deck·시험용
             bool created;
             using (var mutex = new Mutex(true, @"Local\SGCtoys_SingleInstance", out created))
             {
                 if (!created)
                 {
                     // 이미 실행 중이면 그쪽에 요청을 넘긴다 (기본: 대시보드 열기)
-                    if (bright) PostMessage((IntPtr)0xFFFF, BrightnessMsg, IntPtr.Zero, IntPtr.Zero);
+                    if (monOff) PostMessage((IntPtr)0xFFFF, MonitorsOffMsg, IntPtr.Zero, IntPtr.Zero);
+                    else if (bright) PostMessage((IntPtr)0xFFFF, BrightnessMsg, IntPtr.Zero, IntPtr.Zero);
                     else if (mixer) PostMessage((IntPtr)0xFFFF, MixerToggleMsg, IntPtr.Zero, IntPtr.Zero);
                     else if (vpnToggle) PostMessage((IntPtr)0xFFFF /*HWND_BROADCAST*/, VpnToggleMsg, IntPtr.Zero, IntPtr.Zero);
                     else if (!fromStartup) PostMessage((IntPtr)0xFFFF, ShowDashboardMsg, IntPtr.Zero, IntPtr.Zero);
@@ -263,6 +266,7 @@ namespace SGCtoys
             protected override void WndProc(ref Message m)
             {
                 if (m.Msg == (int)Program.ShowDashboardMsg) { app.ShowDashboard(); return; }
+                if (m.Msg == (int)Program.MonitorsOffMsg) { BrightnessModule.TurnOffDisplays(); return; }
                 if (m.Msg == (int)Program.BrightnessMsg) { if (Settings.Current.BrightnessEnabled) app.Brightness.Toggle(); return; }
                 if (m.Msg == (int)Program.MixerToggleMsg) { if (Settings.Current.MixerEnabled) app.Mixer.Toggle(); return; }
                 if (m.Msg == (int)Program.VpnToggleMsg) { if (Settings.Current.VpnEnabled) app.ToggleVpn(); return; }

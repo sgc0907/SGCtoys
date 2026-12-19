@@ -7,3 +7,5 @@ tools/backup/
 tools/*.out.txt
 # 예전 단독 VolumeOSD (SGCtoys로 통합됨)
 VolumeOSD.cs
+
+tools/idle-test.out.txt
