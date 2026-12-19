@@ -86,6 +86,9 @@ namespace SGCtoys
         // 2×2 블록, 오른쪽 위 하나만 45° 돌린 모양. 작업 표시줄이 밝으면 검정, 어두우면 흰색.
         // 켜짐: 채운 블록 / 모두 꺼짐: 테두리만.
         // SGCtoys 트레이 아이콘: 강조색 둥근 사각형에 흰 "S" (사용자 요청으로 원래 디자인 복원). 모두 꺼지면 회색
+        // 트레이 칸을 Windhawk로 24px까지 키웠으므로 작은 아이콘(16)의 2배로 그려서 확대해도 선명하게
+        public static int TrayIconSize { get { return System.Windows.Forms.SystemInformation.SmallIconSize.Width * 2; } }
+
         public static Icon MakeTrayIcon(bool active, int size)
         {
             const int ss = 4;

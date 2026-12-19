@@ -78,11 +78,11 @@ namespace SGCtoys
             }
             catch { }
             bool light = Ui.TaskbarIsLight();
-            string key = glyph + light + SystemInformation.SmallIconSize.Width;
+            string key = glyph + light + Ui.TrayIconSize;
             if (!force && key == iconKey) return;
             iconKey = key;
             var old = tray.Icon;
-            tray.Icon = Ui.MakeGlyphIcon(glyph, SystemInformation.SmallIconSize.Width, light ? Color.FromArgb(0x1A, 0x1A, 0x1A) : Color.White);
+            tray.Icon = Ui.MakeGlyphIcon(glyph, Ui.TrayIconSize, light ? Color.FromArgb(0x1A, 0x1A, 0x1A) : Color.White);
             if (old != null) old.Dispose();
         }
     }

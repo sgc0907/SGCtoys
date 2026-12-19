@@ -139,7 +139,7 @@ namespace SGCtoys
         void MakeTrayIcons()
         {
             var old1 = iconOn; var old2 = iconOff;
-            int size = SystemInformation.SmallIconSize.Width;
+            int size = Ui.TrayIconSize;
             iconOn = Ui.MakeTrayIcon(true, size);
             iconOff = Ui.MakeTrayIcon(false, size);
             if (old1 != null) old1.Dispose();
