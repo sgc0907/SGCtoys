@@ -20,7 +20,7 @@ namespace SGCtoys
 
         const uint REQUEST_CONTROLLER_COUNT = 0, REQUEST_CONTROLLER_DATA = 1, REQUEST_PROTOCOL_VERSION = 40,
                    SET_CLIENT_NAME = 50, REQUEST_SAVE_PROFILE = 151, REQUEST_LOAD_PROFILE = 152,
-                   UPDATELEDS = 1050, SETCUSTOMMODE = 1100, RESIZEZONE = 1000, UPDATEMODE = 1101;
+                   UPDATELEDS = 1050, SETCUSTOMMODE = 1100, RESIZEZONE = 1000, UPDATEMODE = 1101, REQUEST_RESCAN_DEVICES = 140;
         // 끄기 전 장치별 효과(모드) 원본 바이트 — 되돌릴 때 그대로 다시 보냄 (팬은 프로필에 안 남아서)
         static readonly Dictionary<uint, byte[]> savedModes = new Dictionary<uint, byte[]>();
         const int ArgbLeds = 120; // ARGB 헤더 크기 (OpenRGB 기본 0이라 팬에 명령이 안 감 → 팬 여러 개 연결돼도 덮도록 넉넉히)
@@ -76,7 +76,7 @@ namespace SGCtoys
                 {
                     uint n = c.Count();
                     if (!Off) { savedModes.Clear(); for (uint i = 0; i < n; i++) { var m = c.ActiveMode(i); if (m != null) savedModes[i] = m; } }
-                    for (uint i = 0; i < n; i++) c.Fill(i, 0);
+                    for (uint i = 0; i < n; i++) { c.Fill(i, 0); c.SetNamedMode(i, "Off"); }
                     Off = true;
                     return null;
                 }
@@ -99,6 +99,22 @@ namespace SGCtoys
                 return null;
             }
             catch (Exception e) { return e.Message; }
+        }
+
+        public static List<string> Diag(bool rescan)
+        {
+            var list = new List<string>();
+            using (var c = Connect())
+            {
+                if (rescan) { c.Rescan(); Thread.Sleep(8000); }
+            }
+            using (var c = Connect())
+            {
+                uint n = c.Count();
+                for (uint i = 0; i < n; i++) list.Add(c.Name(i) + " modes: " + string.Join(", ", c.ModeNames(i).ToArray()));
+                for (uint i = 0; i < n; i++) { c.Fill(i, 0); list.Add(c.Name(i) + " Off mode: " + c.SetNamedMode(i, "Off")); }
+            }
+            return list;
         }
 
         public static List<string> ZoneInfo()
@@ -221,6 +237,43 @@ namespace SGCtoys
                 }
                 return null;
             }
+
+            public List<string> ModeNames(uint i)
+            {
+                var r = new BinaryReader(new MemoryStream(Data(i)));
+                r.ReadUInt32(); r.ReadInt32();
+                for (int k = 0; k < 5; k++) ReadStr(r);
+                int modes = r.ReadUInt16(); r.ReadInt32();
+                var list = new List<string>();
+                for (int m = 0; m < modes; m++) { list.Add(ReadStr(r)); r.ReadBytes(36); int cc = r.ReadUInt16(); r.ReadBytes(cc * 4); }
+                return list;
+            }
+
+            // 이름이 "Off"인 효과가 있으면 그걸로 (하드웨어 끄기 — 직접 색 보내기보다 확실)
+            public bool SetNamedMode(uint i, string name)
+            {
+                var data = Data(i);
+                var r = new BinaryReader(new MemoryStream(data));
+                r.ReadUInt32(); r.ReadInt32();
+                for (int k = 0; k < 5; k++) ReadStr(r);
+                int modes = r.ReadUInt16(); r.ReadInt32();
+                for (int m = 0; m < modes; m++)
+                {
+                    long start = r.BaseStream.Position;
+                    string n = ReadStr(r); r.ReadBytes(36); int cc = r.ReadUInt16(); r.ReadBytes(cc * 4);
+                    if (string.Equals(n, name, StringComparison.OrdinalIgnoreCase))
+                    {
+                        int len = (int)(r.BaseStream.Position - start);
+                        var b = new MemoryStream(); var w = new BinaryWriter(b);
+                        w.Write((uint)(4 + 4 + len)); w.Write(m); w.Write(data, (int)start, len);
+                        Send(i, UPDATEMODE, b.ToArray());
+                        return true;
+                    }
+                }
+                return false;
+            }
+
+            public void Rescan() { Send(0, REQUEST_RESCAN_DEVICES, new byte[0]); }
 
             public void Fill(uint i, uint rgb)
             {
