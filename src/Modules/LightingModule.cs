@@ -15,7 +15,7 @@ namespace SGCtoys
     static class OpenRgb
     {
         const string Exe = @"C:\Program Files\OpenRGB\OpenRGB.exe";
-        const int Port = 6742;
+        static int Port = 6743; // 사용자 권한으로 띄운 OpenRGB (6742는 SYSTEM 서비스, 멈추면 관리자 없이 못 되살림)
         const string Profile = "SGCtoys-before";
 
         const uint REQUEST_CONTROLLER_COUNT = 0, REQUEST_CONTROLLER_DATA = 1, REQUEST_PROTOCOL_VERSION = 40,
@@ -32,8 +32,9 @@ namespace SGCtoys
         // 서버가 안 떠 있으면 띄운다 (트레이로 최소화)
         public static void EnsureServer()
         {
-            if (!Installed || Process.GetProcessesByName("OpenRGB").Length > 0) return;
-            try { Process.Start(new ProcessStartInfo(Exe, "--server --startminimized") { UseShellExecute = true }); } catch { }
+            if (!Installed) return;
+            try { using (var t = new TcpClient()) { t.Connect("127.0.0.1", Port); return; } } catch { } // 이미 떠 있음
+            try { Process.Start(new ProcessStartInfo(Exe, "--server --server-port " + Port + " --startminimized") { UseShellExecute = true }); } catch { }
         }
 
         // 모든 장치를 한 색으로 (검정 = 끄기)

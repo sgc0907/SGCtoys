@@ -87,7 +87,14 @@ namespace SGCtoys
         {
             pct = Math.Max(0, Math.Min(100, pct));
             if (m.Internal) return WriteWmi(pct);
-            return m.Physical != IntPtr.Zero && SetVCPFeature(m.Physical, 0x10, (uint)m.ToDevice(pct));
+            if (m.Physical == IntPtr.Zero) return false;
+            // DDC/CI는 모니터가 바쁘면 가끔 실패 → 잠깐 쉬고 몇 번 더 (시험에서 한 대가 첫 시도 실패)
+            for (int i = 0; i < 4; i++)
+            {
+                if (SetVCPFeature(m.Physical, 0x10, (uint)m.ToDevice(pct))) return true;
+                System.Threading.Thread.Sleep(60 + i * 60);
+            }
+            return false;
         }
 
         // ---- 모니터 이름 (WmiMonitorID의 제품 이름) ----
