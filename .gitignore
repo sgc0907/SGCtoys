@@ -1,0 +1,9 @@
+# 빌드 결과
+*.exe
+*.pdb
+# 개인 PC 상태 (시작 프로그램 백업, 레지스트리 백업, 점검 출력)
+old-startup-backup/
+tools/backup/
+tools/*.out.txt
+# 예전 단독 VolumeOSD (SGCtoys로 통합됨)
+VolumeOSD.cs

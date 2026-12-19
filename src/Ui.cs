@@ -1,0 +1,273 @@
+// 공용 UI 요소: 색, 글꼴, 토글 스위치, 아이콘
+using System;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Text;
+using System.Windows.Forms;
+
+namespace SGCtoys
+{
+    static class Ui
+    {
+        public static readonly Color Accent = Color.FromArgb(0x00, 0x5F, 0xB8);
+        public static readonly Color AccentOnDark = Color.FromArgb(0x4C, 0xC2, 0xFF);
+        public static readonly Color Window = Color.FromArgb(0xF3, 0xF3, 0xF3);
+        public static readonly Color Card = Color.White;
+        public static readonly Color Border = Color.FromArgb(0xE5, 0xE5, 0xE5);
+        public static readonly Color Text = Color.FromArgb(0x1A, 0x1A, 0x1A);
+        public static readonly Color SubText = Color.FromArgb(0x60, 0x60, 0x60);
+        public static readonly Color NavHover = Color.FromArgb(0xEA, 0xEA, 0xEA);
+        public static readonly Color NavSelected = Color.FromArgb(0xE3, 0xE3, 0xE3);
+
+        static string iconFontName;
+        public static string IconFontName
+        {
+            get
+            {
+                if (iconFontName == null)
+                {
+                    iconFontName = "Segoe MDL2 Assets";
+                    using (var fc = new InstalledFontCollection())
+                        foreach (var f in fc.Families)
+                            if (f.Name == "Segoe Fluent Icons") { iconFontName = f.Name; break; }
+                }
+                return iconFontName;
+            }
+        }
+
+        // 양 끝이 둥근 막대 (가로·세로 모두)
+        public static void FillPill(Graphics g, Brush b, RectangleF r)
+        {
+            float d = Math.Min(r.Height, r.Width);
+            using (var p = new GraphicsPath())
+            {
+                if (r.Width >= r.Height)
+                {
+                    p.AddArc(r.X, r.Y, d, d, 90, 180);
+                    p.AddArc(r.Right - d, r.Y, d, d, 270, 180);
+                }
+                else
+                {
+                    p.AddArc(r.X, r.Y, d, d, 180, 180);
+                    p.AddArc(r.X, r.Bottom - d, d, d, 0, 180);
+                }
+                p.CloseFigure();
+                g.FillPath(b, p);
+            }
+        }
+
+        public static GraphicsPath RoundRect(RectangleF r, float radius)
+        {
+            float d = radius * 2;
+            var p = new GraphicsPath();
+            p.AddArc(r.X, r.Y, d, d, 180, 90);
+            p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+            p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+            p.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+            p.CloseFigure();
+            return p;
+        }
+
+        // 작업 표시줄이 밝은 테마인지 (트레이 아이콘 색을 맞추기 위해)
+        public static bool TaskbarIsLight()
+        {
+            try
+            {
+                using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"))
+                {
+                    object v = k == null ? null : k.GetValue("SystemUsesLightTheme");
+                    return v is int && (int)v == 1;
+                }
+            }
+            catch { return false; }
+        }
+
+        // 트레이 아이콘: Windows 11 기본 트레이 아이콘처럼 흑백 단색 글리프.
+        // 2×2 블록, 오른쪽 위 하나만 45° 돌린 모양. 작업 표시줄이 밝으면 검정, 어두우면 흰색.
+        // 켜짐: 채운 블록 / 모두 꺼짐: 테두리만.
+        public static Icon MakeTrayIcon(bool active, int size) { return MakeTrayIcon(active, size, TaskbarIsLight()); }
+
+        public static Icon MakeTrayIcon(bool active, int size, bool light)
+        {
+            Color fg = light ? Color.FromArgb(0x1A, 0x1A, 0x1A) : Color.White;
+            return IconFrom(RenderBlocks(size, fg, fg, active));
+        }
+
+        // 창/작업 표시줄용 아이콘: 강조색 둥근 사각형 위에 흰 블록
+        public static Icon MakeAppIcon(bool active, int size)
+        {
+            const int ss = 4;
+            int big = size * ss;
+            var bmp = new Bitmap(big, big);
+            using (var g = Graphics.FromImage(bmp))
+            using (var bg = new SolidBrush(active ? Accent : Color.FromArgb(120, 120, 120)))
+            using (var path = RoundRect(new RectangleF(0, 0, big, big), big * 0.22f))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.FillPath(bg, path);
+                using (var inner = RenderBlocks((int)(size * 0.68f) * ss, Color.White, Color.White, active))
+                {
+                    int o = (big - inner.Width) / 2;
+                    g.DrawImage(inner, o, o, inner.Width, inner.Height);
+                }
+            }
+            return IconFrom(Downscale(bmp, size));
+        }
+
+        static Bitmap RenderBlocks(int size, Color fg, Color accent, bool active)
+        {
+            const int ss = 4;               // 4배로 그린 뒤 줄여서 작은 크기에서도 가장자리를 깔끔하게
+            float S = size * ss;
+            var bmp = new Bitmap((int)S, (int)S);
+            using (var g = Graphics.FromImage(bmp))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                float pad = S * 0.02f, gap = S * 0.10f;
+                float cell = (S - pad * 2 - gap) / 2f, r = cell * 0.24f;
+                var cells = new[] {
+                    new RectangleF(pad, pad + gap * 0f + cell + gap, cell, cell),            // 왼쪽 아래
+                    new RectangleF(pad, pad, cell, cell),                                    // 왼쪽 위
+                    new RectangleF(pad + cell + gap, pad + cell + gap, cell, cell),          // 오른쪽 아래
+                };
+                using (var b = new SolidBrush(fg))
+                using (var pen = new Pen(Color.FromArgb(active ? 255 : 200, fg), S * 0.10f))
+                    foreach (var c in cells)
+                        using (var p = RoundRect(active ? c : Inset(c, pen.Width / 2), r))
+                        {
+                            if (active) g.FillPath(b, p); else g.DrawPath(pen, p);
+                        }
+
+                // 오른쪽 위: 45° 돌린 블록 (살짝 작게)
+                float cx = pad + cell + gap + cell / 2f, cy = pad + cell / 2f, d = cell * 0.80f;
+                var st = g.Save();
+                g.TranslateTransform(cx, cy);
+                g.RotateTransform(45);
+                var diamond = new RectangleF(-d / 2, -d / 2, d, d);
+                using (var b = new SolidBrush(accent))
+                using (var pen = new Pen(Color.FromArgb(200, fg), S * 0.10f))
+                using (var p = RoundRect(active ? diamond : Inset(diamond, pen.Width / 2), r))
+                {
+                    if (active) g.FillPath(b, p); else g.DrawPath(pen, p);
+                }
+                g.Restore(st);
+            }
+            return Downscale(bmp, size);
+        }
+
+        static RectangleF Inset(RectangleF r, float d) { r.Inflate(-d, -d); return r; }
+
+        static Bitmap Downscale(Bitmap src, int size)
+        {
+            var dst = new Bitmap(size, size);
+            using (var g = Graphics.FromImage(dst))
+            {
+                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                g.CompositingQuality = CompositingQuality.HighQuality;
+                g.DrawImage(src, 0, 0, size, size);
+            }
+            src.Dispose();
+            return dst;
+        }
+
+        // 아이콘 글꼴(Segoe Fluent Icons) 글리프 하나로 단색 아이콘
+        public static Icon MakeGlyphIcon(string glyph, int size, Color color)
+        {
+            const int ss = 4;
+            var bmp = new Bitmap(size * ss, size * ss);
+            using (var g = Graphics.FromImage(bmp))
+            using (var f = new Font(IconFontName, size * ss * 1.12f, GraphicsUnit.Pixel))
+            using (var b = new SolidBrush(color))
+            {
+                g.TextRenderingHint = TextRenderingHint.AntiAlias;
+                var sf = new StringFormat(StringFormat.GenericTypographic) { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+                g.DrawString(glyph, f, b, new RectangleF(-bmp.Width * 0.25f, -bmp.Height * 0.25f, bmp.Width * 1.5f, bmp.Height * 1.5f), sf); // 글리프 안 여백을 넘어 트레이 칸을 꽉 채움
+            }
+            return IconFrom(Downscale(bmp, size));
+        }
+
+        static Icon IconFrom(Bitmap bmp)
+        {
+            var h = bmp.GetHicon();
+            var icon = (Icon)Icon.FromHandle(h).Clone(); // 복제본은 핸들을 따로 가지므로 원본 핸들은 해제
+            DestroyIcon(h);
+            bmp.Dispose();
+            return icon;
+        }
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr h);
+    }
+
+    // Windows 11 설정 앱 같은 켬/끔 스위치
+    class ToggleSwitch : Control
+    {
+        bool isOn;
+        public event EventHandler CheckedChanged;
+
+        public ToggleSwitch()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
+                     ControlStyles.UserPaint | ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor, true);
+            Size = new Size(86, 24);
+            Cursor = Cursors.Hand;
+            Font = new Font("Segoe UI", 9.5f);
+            BackColor = Color.Transparent;
+            TabStop = true;
+        }
+
+        public bool Checked
+        {
+            get { return isOn; }
+            set
+            {
+                if (isOn == value) return;
+                isOn = value;
+                Invalidate();
+                var h = CheckedChanged;
+                if (h != null) h(this, EventArgs.Empty);
+            }
+        }
+
+        // 이벤트 없이 상태만 맞출 때 (설정 동기화용)
+        public void SetSilently(bool on) { isOn = on; Invalidate(); }
+
+        protected override void OnClick(EventArgs e) { base.OnClick(e); Focus(); Checked = !Checked; }
+
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            base.OnKeyDown(e);
+            if (e.KeyCode == Keys.Space) Checked = !Checked;
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            float h = 20, w = 40;
+            float x = Width - w - 1, y = (Height - h) / 2f;
+            var track = new RectangleF(x, y, w, h);
+
+            TextRenderer.DrawText(g, isOn ? "켬" : "끔", Font, new Rectangle(0, 0, (int)x - 8, Height),
+                Ui.Text, TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
+
+            if (isOn)
+            {
+                using (var b = new SolidBrush(Ui.Accent)) Ui.FillPill(g, b, track);
+                using (var b = new SolidBrush(Color.White)) g.FillEllipse(b, track.Right - 16, y + 4, 12, 12);
+            }
+            else
+            {
+                using (var p = Ui.RoundRect(track, h / 2))
+                using (var pen = new Pen(Color.FromArgb(0x80, 0x80, 0x80), 1f))
+                    g.DrawPath(pen, p);
+                using (var b = new SolidBrush(Color.FromArgb(0x5A, 0x5A, 0x5A))) g.FillEllipse(b, x + 5, y + 5, 10, 10);
+            }
+            if (Focused && ShowFocusCues)
+                using (var pen = new Pen(Ui.Text) { DashStyle = DashStyle.Dot })
+                    g.DrawRectangle(pen, x - 2, y - 2, w + 3, h + 3);
+        }
+
+        protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
+        protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
+    }
+}

@@ -1,0 +1,315 @@
+// SGCtoys: 개인용 Windows 도구 모음 (KeyLayer, 볼륨 표시, 이미지 붙여넣기, 화면 캡처, VPN)
+// 빌드: build.cmd (Windows 기본 .NET Framework 4 컴파일러, 추가 설치 불필요)
+using System;
+using System.Drawing;
+using System.IO;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Windows.Forms;
+using Microsoft.Win32;
+
+namespace SGCtoys
+{
+    static class Program
+    {
+        public const string AppName = "SGCtoys";
+        public static readonly uint ShowDashboardMsg = RegisterWindowMessage("SGCtoys_ShowDashboard");
+        public static readonly uint VpnToggleMsg = RegisterWindowMessage("SGCtoys_VpnToggle");
+        public static readonly uint BrightnessMsg = RegisterWindowMessage("SGCtoys_Brightness");
+        public static readonly uint MixerToggleMsg = RegisterWindowMessage("SGCtoys_MixerToggle");
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern uint RegisterWindowMessage(string s);
+        [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
+
+        [STAThread]
+        static void Main(string[] args)
+        {
+            bool fromStartup = Array.IndexOf(args, "--startup") >= 0;
+            // --vpn-toggle: 실행 중인 SGCtoys의 VPN을 켜고 끈다 (Stream Deck 등에서 호출용)
+            bool vpnToggle = Array.IndexOf(args, "--vpn-toggle") >= 0;
+            bool mixer = Array.IndexOf(args, "--mixer") >= 0; // AppMixer 창 열기/닫기
+            bool bright = Array.IndexOf(args, "--brightness") >= 0;
+            bool created;
+            using (var mutex = new Mutex(true, @"Local\SGCtoys_SingleInstance", out created))
+            {
+                if (!created)
+                {
+                    // 이미 실행 중이면 그쪽에 요청을 넘긴다 (기본: 대시보드 열기)
+                    if (bright) PostMessage((IntPtr)0xFFFF, BrightnessMsg, IntPtr.Zero, IntPtr.Zero);
+                    else if (mixer) PostMessage((IntPtr)0xFFFF, MixerToggleMsg, IntPtr.Zero, IntPtr.Zero);
+                    else if (vpnToggle) PostMessage((IntPtr)0xFFFF /*HWND_BROADCAST*/, VpnToggleMsg, IntPtr.Zero, IntPtr.Zero);
+                    else if (!fromStartup) PostMessage((IntPtr)0xFFFF, ShowDashboardMsg, IntPtr.Zero, IntPtr.Zero);
+                    return;
+                }
+                if (vpnToggle || mixer || bright) fromStartup = true; // 처음 실행이면 대시보드 없이 켜고 바로 연결
+                Application.EnableVisualStyles();
+                Application.SetCompatibleTextRenderingDefault(false);
+                Settings.Load();
+                var app = new SgcApp(!fromStartup);
+                if (vpnToggle) app.ToggleVpn();
+                if (mixer && Settings.Current.MixerEnabled) app.Mixer.Toggle();
+                Application.Run(app);
+                GC.KeepAlive(mutex);
+            }
+        }
+    }
+
+    class SgcApp : ApplicationContext
+    {
+        public static SgcApp Instance { get; private set; }
+
+        public readonly KeyLayerModule KeyLayer;
+        public readonly VolumeOsdModule VolumeOsd;
+        public readonly PasteImageModule PasteImage;
+        public readonly VpnModule Vpn;
+        public readonly CaptureModule Capture;
+        public readonly MixerModule Mixer;
+        public readonly BrightnessModule Brightness;
+        public readonly TaskbarTweaksModule Taskbar;
+        public readonly OtpTray OtpTray = new OtpTray();
+
+        readonly Control invoker; // 다른 스레드 → UI 스레드 전달용
+        readonly NotifyIcon tray;
+        readonly ToolStripMenuItem keyLayerItem, volumeItem, pasteItem, captureItem, startupItem, vpnItem;
+        readonly ToolStripSeparator vpnSep;
+        Icon iconOn, iconOff;
+        readonly MessageWindow msgWindow;
+        Dashboard dashboard;
+
+        public SgcApp(bool showDashboard)
+        {
+            Instance = this;
+            Worker.Start();
+
+            KeyLayer = new KeyLayerModule();
+            VolumeOsd = new VolumeOsdModule();
+            PasteImage = new PasteImageModule();
+            invoker = new Control();
+            invoker.CreateControl();
+            var ih = invoker.Handle;
+            Vpn = new VpnModule(invoker);
+            Vpn.Changed += UpdateVpnItem;
+            Capture = new CaptureModule(invoker);
+            Mixer = new MixerModule();
+            Brightness = new BrightnessModule();
+            Taskbar = new TaskbarTweaksModule(VolumeOsd);
+            KeyboardHook.Register(KeyLayer);  // 등록 순서 = 키를 받는 순서
+            KeyboardHook.Register(VolumeOsd);
+            KeyboardHook.Register(Capture);
+            if (!KeyboardHook.Install())
+                MessageBox.Show("키보드 훅을 설치하지 못했어요. KeyLayer와 볼륨 표시가 동작하지 않습니다.", Program.AppName);
+
+            MakeTrayIcons();
+
+            var menu = new ContextMenuStrip();
+            var open = new ToolStripMenuItem("대시보드 열기", null, delegate { ShowDashboard(); });
+            open.Font = new Font(open.Font, FontStyle.Bold);
+            keyLayerItem = new ToolStripMenuItem("KeyLayer", null, delegate { Toggle(() => Settings.Current.KeyLayerEnabled = !Settings.Current.KeyLayerEnabled); });
+            volumeItem = new ToolStripMenuItem("VolumeFlyout", null, delegate { Toggle(() => Settings.Current.VolumeOsdEnabled = !Settings.Current.VolumeOsdEnabled); });
+            pasteItem = new ToolStripMenuItem("PasteDrop", null, delegate { Toggle(() => Settings.Current.PasteImageEnabled = !Settings.Current.PasteImageEnabled); });
+            captureItem = new ToolStripMenuItem("SnapClip (F1)", null, delegate { Toggle(() => Settings.Current.CaptureEnabled = !Settings.Current.CaptureEnabled); });
+            startupItem = new ToolStripMenuItem("Windows 시작 시 실행", null, delegate { Startup.Set(!Startup.IsEnabled()); Settings.Save(); });
+            vpnItem = new ToolStripMenuItem("JapanGate 연결", null, delegate { ToggleVpn(); });
+            vpnSep = new ToolStripSeparator();
+            menu.Items.AddRange(new ToolStripItem[] {
+                open, new ToolStripSeparator(),
+                vpnItem, vpnSep,
+                keyLayerItem, volumeItem, pasteItem, captureItem, new ToolStripSeparator(),
+                startupItem,
+                new ToolStripMenuItem("종료", null, delegate { ExitThread(); }),
+            });
+
+            tray = new NotifyIcon { Icon = iconOn, Text = Program.AppName, ContextMenuStrip = menu, Visible = true };
+            tray.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) ShowDashboard(); };
+
+            msgWindow = new MessageWindow(this);
+            SystemEvents.SessionSwitch += OnSessionSwitch;
+            SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
+            Settings.Changed += Apply;
+            Apply();
+
+            if (showDashboard) ShowDashboard();
+        }
+
+        void Toggle(Action change) { change(); Settings.Save(); }
+
+        // 트레이 아이콘은 작업 표시줄 테마(밝음/어두움)와 DPI에 맞춰 그린다
+        void MakeTrayIcons()
+        {
+            var old1 = iconOn; var old2 = iconOff;
+            int size = SystemInformation.SmallIconSize.Width;
+            iconOn = Ui.MakeTrayIcon(true, size);
+            iconOff = Ui.MakeTrayIcon(false, size);
+            if (old1 != null) old1.Dispose();
+            if (old2 != null) old2.Dispose();
+        }
+
+        void OnUserPreferenceChanged(object s, UserPreferenceChangedEventArgs e)
+        {
+            if (e.Category != UserPreferenceCategory.General && e.Category != UserPreferenceCategory.VisualStyle) return;
+            invoker.BeginInvoke((Action)(() => { MakeTrayIcons(); Apply(); }));
+        }
+
+        // 설정을 모듈과 트레이에 반영
+        void Apply()
+        {
+            var s = Settings.Current;
+            KeyLayer.Reload();
+            KeyLayer.SetEnabled(s.KeyLayerEnabled);
+            VolumeOsd.SetEnabled(s.VolumeOsdEnabled);
+            PasteImage.SetEnabled(s.PasteImageEnabled);
+            Vpn.SetEnabled(s.VpnEnabled);
+            Capture.SetEnabled(s.CaptureEnabled);
+            Mixer.SetEnabled(s.MixerEnabled);
+            if (s.MixerEnabled) Mixer.UpdateIcon(true);
+            Brightness.SetEnabled(s.BrightnessEnabled);
+            Taskbar.SetEnabled(s.TaskbarWheelVolume || s.TaskbarMiddleClose);
+            OtpTray.Refresh();
+            if (s.BrightnessEnabled) Brightness.UpdateIcon();
+            vpnItem.Visible = vpnSep.Visible = s.VpnEnabled;
+            KeyboardHook.InvalidateExclusion();
+
+            keyLayerItem.Checked = s.KeyLayerEnabled;
+            volumeItem.Checked = s.VolumeOsdEnabled;
+            pasteItem.Checked = s.PasteImageEnabled;
+            captureItem.Checked = s.CaptureEnabled;
+            startupItem.Checked = Startup.IsEnabled();
+            bool any = s.KeyLayerEnabled || s.VolumeOsdEnabled || s.PasteImageEnabled || s.CaptureEnabled;
+            tray.Icon = any ? iconOn : iconOff;
+            tray.Text = any ? Program.AppName : Program.AppName + " (모두 꺼짐)";
+        }
+
+        void OnSessionSwitch(object s, SessionSwitchEventArgs e) { KeyLayer.ResetState(); }
+
+        // 트레이: 연결돼 있으면 끊고, 아니면 일본 서버 목록을 받아 점수가 가장 높은 곳에 연결
+        public void ToggleVpn()
+        {
+            if (Vpn.State == VpnState.Connected || Vpn.State == VpnState.Connecting) { Vpn.Disconnect(); return; }
+            if (Vpn.State == VpnState.Disconnecting) return;
+            vpnItem.Text = "VPN 서버 목록 받는 중…";
+            vpnItem.Enabled = false;
+            Vpn.RefreshServers(err =>
+            {
+                vpnItem.Enabled = true;
+                if (err != null || Vpn.Servers.Count == 0)
+                {
+                    UpdateVpnItem();
+                    tray.ShowBalloonTip(4000, "JapanGate", err != null ? "서버 목록을 받지 못했어요: " + err : "지금 열려 있는 일본 서버가 없어요.", ToolTipIcon.Warning);
+                    return;
+                }
+                Vpn.Connect(Vpn.Servers[0]);
+            });
+        }
+
+        void UpdateVpnItem()
+        {
+            switch (Vpn.State)
+            {
+                case VpnState.Connected: vpnItem.Text = "VPN 끊기 (" + Vpn.Current.HostName + ")"; vpnItem.Checked = true; break;
+                case VpnState.Connecting: vpnItem.Text = "JapanGate 연결 취소 (연결 중…)"; vpnItem.Checked = false; break;
+                case VpnState.Disconnecting: vpnItem.Text = "VPN 끊는 중…"; vpnItem.Checked = false; break;
+                default: vpnItem.Text = "JapanGate 연결"; vpnItem.Checked = false; break;
+            }
+            if (Vpn.State == VpnState.Error)
+                tray.ShowBalloonTip(4000, "JapanGate", Vpn.StatusText, ToolTipIcon.Warning);
+            tray.Text = Vpn.State == VpnState.Connected ? Program.AppName + " · VPN 연결됨" : Program.AppName;
+        }
+
+        public void ShowDashboard()
+        {
+            if (dashboard == null || dashboard.IsDisposed)
+            {
+                dashboard = new Dashboard(this);
+                dashboard.Show();
+            }
+            else
+            {
+                if (dashboard.WindowState == FormWindowState.Minimized) dashboard.WindowState = FormWindowState.Normal;
+                dashboard.Show();
+            }
+            dashboard.Activate();
+            Win.Activate(dashboard.Handle);
+        }
+
+        protected override void ExitThreadCore()
+        {
+            KeyboardHook.Uninstall();
+            KeyLayer.ResetState();
+            PasteImage.SetEnabled(false);
+            Vpn.Shutdown();
+            Mixer.SetEnabled(false);
+            Brightness.SetEnabled(false);
+            Taskbar.SetEnabled(false);
+            OtpTray.Hide();
+            SystemEvents.SessionSwitch -= OnSessionSwitch;
+            SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
+            Settings.Changed -= Apply;
+            if (dashboard != null && !dashboard.IsDisposed) dashboard.Close();
+            msgWindow.DestroyHandle();
+            tray.Visible = false;
+            tray.Dispose();
+            base.ExitThreadCore();
+        }
+
+        // 두 번째 실행 시 대시보드 열기 요청을 받는 숨은 최상위 창 (브로드캐스트 수신용)
+        class MessageWindow : NativeWindow
+        {
+            readonly SgcApp app;
+            public MessageWindow(SgcApp app) { this.app = app; CreateHandle(new CreateParams { Caption = "SGCtoys.Message" }); }
+            protected override void WndProc(ref Message m)
+            {
+                if (m.Msg == (int)Program.ShowDashboardMsg) { app.ShowDashboard(); return; }
+                if (m.Msg == (int)Program.BrightnessMsg) { if (Settings.Current.BrightnessEnabled) app.Brightness.Toggle(); return; }
+                if (m.Msg == (int)Program.MixerToggleMsg) { if (Settings.Current.MixerEnabled) app.Mixer.Toggle(); return; }
+                if (m.Msg == (int)Program.VpnToggleMsg) { if (Settings.Current.VpnEnabled) app.ToggleVpn(); return; }
+                base.WndProc(ref m);
+            }
+        }
+    }
+
+    // 시작프로그램 폴더 바로가기 방식 (레지스트리 Run은 이 PC에서 건너뛰어지는 경우가 있었음)
+    static class Startup
+    {
+        static string LinkPath
+        {
+            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup), Program.AppName + ".lnk"); }
+        }
+
+        public static bool IsEnabled()
+        {
+            if (!File.Exists(LinkPath)) return false;
+            try
+            {
+                object lnk = OpenShortcut(LinkPath);
+                string target = (string)lnk.GetType().InvokeMember("TargetPath", BindingFlags.GetProperty, null, lnk, null);
+                return string.Equals(target, Application.ExecutablePath, StringComparison.OrdinalIgnoreCase);
+            }
+            catch { return false; }
+        }
+
+        public static void Set(bool on)
+        {
+            try
+            {
+                if (!on) { if (File.Exists(LinkPath)) File.Delete(LinkPath); return; }
+                object lnk = OpenShortcut(LinkPath);
+                var t = lnk.GetType();
+                var set = BindingFlags.SetProperty;
+                t.InvokeMember("TargetPath", set, null, lnk, new object[] { Application.ExecutablePath });
+                t.InvokeMember("Arguments", set, null, lnk, new object[] { "--startup" });
+                t.InvokeMember("WorkingDirectory", set, null, lnk, new object[] { Path.GetDirectoryName(Application.ExecutablePath) });
+                t.InvokeMember("Description", set, null, lnk, new object[] { Program.AppName });
+                t.InvokeMember("Save", BindingFlags.InvokeMethod, null, lnk, null);
+            }
+            catch (Exception ex) { MessageBox.Show("시작프로그램 설정 실패: " + ex.Message, Program.AppName); }
+        }
+
+        static object OpenShortcut(string path)
+        {
+            Type t = Type.GetTypeFromProgID("WScript.Shell");
+            object shell = Activator.CreateInstance(t);
+            return t.InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, shell, new object[] { path });
+        }
+    }
+}

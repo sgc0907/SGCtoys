@@ -1,0 +1,42 @@
+# Windhawk 모드 분석: SGCtoys로 옮길 수 있을까
+
+조사일 2026-12-19. 설치된 모드 14개 (13개 켜짐, `windows-11-taskbar-styler`는 꺼짐).
+
+## 먼저 알아둘 점
+
+Windhawk 모드는 대상 프로그램(대부분 `explorer.exe`) **안에 DLL로 들어가서** 내부 함수를 바꿔치기합니다.
+작업 표시줄 높이, 시계 글자, 아이콘 간격처럼 **작업 표시줄이 그리는 모습 자체**를 바꾸는 일은
+밖에서 도는 별도 프로그램(SGCtoys)으로는 할 수 없습니다.
+SGCtoys가 같은 일을 하려면 Windhawk 엔진을 새로 만드는 셈이고, C#에는 맞지 않으며
+explorer가 불안정해질 위험도 큽니다.
+
+반대로 **입력(마우스·키보드)을 받아서 무언가를 하는 모드**는 SGCtoys가 이미 가진
+저수준 훅으로 밖에서도 똑같이 만들 수 있습니다.
+
+## 모드별 판단
+
+| 모드 | 하는 일 (현재 설정) | SGCtoys로? | 이유 |
+|---|---|---|---|
+| taskbar-volume-control | 작업 표시줄 위에서 휠로 음량 2%씩, 가운데 클릭 음소거 | **옮길 수 있음 (추천)** | 마우스 훅 + 커서가 작업 표시줄 위인지 확인 + Core Audio. 볼륨 표시 모듈과 바로 연결됨 |
+| taskbar-button-click | 작업 표시줄 아이콘 가운데 클릭으로 프로그램 닫기(여러 창이면 모두), Ctrl+가운데 클릭은 강제 종료 | 옮길 수 있음 (중간 난이도) | 마우스 훅 + UI Automation으로 커서 아래 작업 표시줄 버튼과 그 창들을 찾아 WM_CLOSE. 버튼↔창 연결이 가끔 부정확할 수 있음 |
+| slick-window-arrangement | 창 끌 때 가장자리 자석 붙기(25px, Alt로 끄기), 놓을 때 미끄러지는 애니메이션 | 일부만 | 붙기는 WinEvent(이동 시작/끝)와 창 위치 조정으로 가능. 미끄러짐 애니메이션은 밖에서 하면 끊겨 보임 |
+| notifications-placement | 알림을 1번 모니터 오른쪽 위로 | 어려움 | 알림 창이 ShellExperienceHost 내부. 밖에서 옮기면 Windows가 다시 제자리로 되돌림 |
+| explorer-details-better-file-sizes | 탐색기 자세히 보기에 폴더 크기, MB/GB 표시 | 불가 | 탐색기 열 표시 코드 자체를 바꿔야 함 |
+| taskbar-auto-hide-speed | 자동 숨김 애니메이션 속도 250%, 90fps | 불가 | explorer 내부 애니메이션 |
+| taskbar-clock-customization | 시계 형식(초 표시, 요일 줄, 글자 크기), 툴팁에 뉴스 | 불가 | 작업 표시줄 시계를 직접 그림 (따로 띄우는 시계 창이라면 가능하지만 같은 것은 아님) |
+| taskbar-dock-animation | 아이콘 마우스 올리면 macOS처럼 커짐 | 불가 | 작업 표시줄 XAML 내부 |
+| taskbar-icon-size | 작업 표시줄 높이 70, 아이콘 50 | 불가 | explorer 내부 |
+| taskbar-notification-icon-spacing | 트레이 아이콘 간격 20, 넘침 영역 7열 | 불가 | explorer 내부 |
+| taskbar-start-button-position | 시작 버튼 항상 왼쪽 | 불가 | explorer/시작 메뉴 내부 |
+| taskbar-tray-system-icon-tweaks | 볼륨·배터리·마이크·위치·언어·알림 아이콘 숨김 | 불가 | explorer 내부 |
+| windows-11-notification-center-styler | 알림 센터 테마 "Matter" | 불가 | XAML 스타일 주입 |
+| windows-11-taskbar-styler (꺼짐) | 독 모양 작업 표시줄 테마 | 불가 | XAML 스타일 주입 |
+
+## 결론과 제안
+
+- **옮길 것**: `taskbar-volume-control` → SGCtoys 볼륨 모듈에 "작업 표시줄 휠로 음량 조절" 추가.
+  그러면 볼륨 표시까지 한 프로그램에서 처리되고 Windhawk와 설정이 엇갈릴 일이 없어집니다.
+- **옮겨도 되는 것**: `taskbar-button-click`(가운데 클릭 닫기). 원하면 다음 후보.
+- **Windhawk에 남길 것**: 나머지 11개. 작업 표시줄·탐색기의 모습을 바꾸는 모드라 별도 프로그램으로는 대체할 수 없습니다.
+  Windhawk는 계속 함께 쓰는 것이 맞습니다.
+- 옮긴 모드는 Windhawk에서 꺼야 중복 동작하지 않습니다.

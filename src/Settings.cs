@@ -1,0 +1,124 @@
+// 설정: %APPDATA%\SGCtoys\settings.json
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Runtime.Serialization;
+using System.Runtime.Serialization.Json;
+using System.Text;
+
+namespace SGCtoys
+{
+    [DataContract]
+    class Settings
+    {
+        // ---- 모듈 켜기/끄기 ----
+        [DataMember] public bool KeyLayerEnabled;
+        [DataMember] public bool VolumeOsdEnabled;
+        [DataMember] public bool PasteImageEnabled;
+        [DataMember] public bool VpnEnabled;
+        [DataMember] public bool CaptureEnabled;
+        [DataMember] public bool MixerEnabled;
+        [DataMember] public bool BrightnessEnabled;
+        [DataMember] public bool TaskbarWheelVolume;   // TaskbarTweaks: 작업 표시줄 휠 = 음량
+        [DataMember] public bool TaskbarMiddleClose;   // TaskbarTweaks: 가운데 클릭 = 창 닫기
+
+        // ---- 공통 ----
+        // 이 프로그램이 앞에 있으면 키 입력을 건드리지 않고 그대로 통과시킨다 (게임 안티치트 대비)
+        [DataMember] public List<string> ExcludedProcesses;
+
+        // ---- 볼륨 표시 ----
+        [DataMember] public int VolumeStep;           // %
+        [DataMember] public int OsdShowMs;
+        [DataMember] public string OsdPosition;       // BottomRight, BottomLeft, TopRight, TopLeft
+        [DataMember] public bool VolumeFollowsExclusion;
+        [DataMember] public bool VolumeShowOnAnyChange; // 볼륨 키 말고 다른 경로로 바뀐 음량도 표시
+
+        // ---- KeyLayer 키 배치 ----
+        [DataMember] public List<LayerBinding> CapsLayer;
+        [DataMember] public List<AppHotkey> AppHotkeys;
+
+        // ---- 이미지 붙여넣기 ----
+        [DataMember] public string PasteFilePrefix;
+
+        public Settings() { SetDefaults(); }
+
+        [OnDeserializing]
+        void OnDeserializing(StreamingContext c) { SetDefaults(); }
+
+        void SetDefaults()
+        {
+            KeyLayerEnabled = true;
+            VolumeOsdEnabled = true;
+            PasteImageEnabled = true;
+            VpnEnabled = true;
+            CaptureEnabled = true;
+            MixerEnabled = true;
+            BrightnessEnabled = true;
+            TaskbarWheelVolume = true;
+            TaskbarMiddleClose = true;
+            ExcludedProcesses = new List<string> { "EternalReturn.exe" };
+            VolumeStep = 2;
+            OsdShowMs = 1500;
+            OsdPosition = "BottomRight";
+            VolumeFollowsExclusion = true;
+            VolumeShowOnAnyChange = true;
+            PasteFilePrefix = "Snip_";
+            CapsLayer = KeyLayerDefaults.Layer();
+            AppHotkeys = KeyLayerDefaults.Apps();
+        }
+
+        // ---------------------------------------------------------------
+        public static readonly string Dir = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SGCtoys");
+        public static readonly string FilePath = Path.Combine(Dir, "settings.json");
+
+        public static Settings Current { get; private set; }
+        public static event Action Changed;
+
+        public static void Load()
+        {
+            Settings s = null;
+            try
+            {
+                if (File.Exists(FilePath))
+                    using (var fs = File.OpenRead(FilePath))
+                        s = (Settings)new DataContractJsonSerializer(typeof(Settings)).ReadObject(fs);
+            }
+            catch { s = null; } // 깨진 파일이면 기본값
+            Current = s ?? new Settings();
+            Current.Normalize();
+        }
+
+        void Normalize()
+        {
+            if (ExcludedProcesses == null) ExcludedProcesses = new List<string>();
+            VolumeStep = Math.Max(1, Math.Min(20, VolumeStep));
+            OsdShowMs = Math.Max(300, Math.Min(10000, OsdShowMs));
+            if (string.IsNullOrEmpty(OsdPosition)) OsdPosition = "BottomRight";
+            if (PasteFilePrefix == null) PasteFilePrefix = "";
+            if (CapsLayer == null) CapsLayer = KeyLayerDefaults.Layer();
+            if (AppHotkeys == null) AppHotkeys = KeyLayerDefaults.Apps();
+            CapsLayer.RemoveAll(b => b == null);
+            AppHotkeys.RemoveAll(h => h == null);
+        }
+
+        // 설정을 바꾼 뒤 호출: 저장하고 구독자(트레이·모듈)에 알린다
+        public static void Save()
+        {
+            Current.Normalize();
+            try
+            {
+                Directory.CreateDirectory(Dir);
+                string tmp = FilePath + ".tmp";
+                using (var fs = File.Create(tmp))
+                using (var w = JsonReaderWriterFactory.CreateJsonWriter(fs, Encoding.UTF8, true, true, "  "))
+                    new DataContractJsonSerializer(typeof(Settings)).WriteObject(w, Current);
+                if (File.Exists(FilePath)) File.Replace(tmp, FilePath, null);
+                else File.Move(tmp, FilePath);
+            }
+            catch { }
+            var h = Changed;
+            if (h != null) h();
+        }
+    }
+}
