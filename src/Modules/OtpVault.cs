@@ -209,7 +209,14 @@ namespace SGCtoys
             catch { return new List<OtpEntry>(); }
         }
 
+        public static event EventHandler Changed;
+
         public static void Save(List<OtpEntry> list)
+        {
+            try { SaveCore(list); } finally { var h = Changed; if (h != null) h(null, EventArgs.Empty); }
+        }
+
+        static void SaveCore(List<OtpEntry> list)
         {
             Directory.CreateDirectory(Settings.Dir);
             byte[] plain;

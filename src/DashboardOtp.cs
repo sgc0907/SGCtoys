@@ -42,6 +42,11 @@ namespace SGCtoys
                 note.Text = entries.Count == 0 ? "아직 없어요. 아래 \"파일에서 가져오기\"로 넣어 주세요." : entries.Count + "개";
             };
 
+            // Ente 자동 가져오기 등으로 저장소가 바뀌면 목록 다시 읽기 (열려 있던 화면이 비어 보이던 문제)
+            EventHandler reload = (s2, e2) => BeginInvoke((Action)(() => { entries = OtpStore.Load(); fill(); }));
+            OtpStore.Changed += reload;
+            page.Disposed += delegate { OtpStore.Changed -= reload; };
+
             // 1초마다 코드·남은 시간 갱신 (목록 깜빡임 없이 글자만 바꿈)
             var timer = new Timer { Interval = 1000 };
             timer.Tick += delegate
