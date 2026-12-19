@@ -20,7 +20,7 @@ namespace SGCtoys
 
         const uint REQUEST_CONTROLLER_COUNT = 0, REQUEST_CONTROLLER_DATA = 1, REQUEST_PROTOCOL_VERSION = 40,
                    SET_CLIENT_NAME = 50, REQUEST_SAVE_PROFILE = 151, REQUEST_LOAD_PROFILE = 152,
-                   UPDATELEDS = 1050, SETCUSTOMMODE = 1100, RESIZEZONE = 1000, UPDATEMODE = 1101, REQUEST_RESCAN_DEVICES = 140;
+                   UPDATELEDS = 1050, SETCUSTOMMODE = 1100, RESIZEZONE = 1000, UPDATEMODE = 1101, SAVEMODE = 1102, REQUEST_RESCAN_DEVICES = 140;
         // 끄기 전 장치별 효과(모드) 원본 바이트 — 되돌릴 때 그대로 다시 보냄 (팬은 프로필에 안 남아서)
         // 끄기 전 상태 (장치 이름 기준 — ASUS 장치가 사라졌다 나타나면 번호가 바뀜)
         sealed class Saved { public byte[] Mode; public List<uint> Colors; public bool WasOff; }
@@ -111,6 +111,7 @@ namespace SGCtoys
                             if (IsDirect(ModeName(sv.Mode)))
                             {   // 직접 색 모드: MSI 그래픽카드는 UPDATEMODE로는 안 바뀌고 SETCUSTOMMODE + 색으로만 켜짐
                                 c.Send(i, SETCUSTOMMODE, new byte[0]);
+                                c.MaxBrightness(i, "Direct");
                                 c.SetColors(i, sv.Colors);
                             }
                             else
@@ -198,9 +199,6 @@ namespace SGCtoys
                 if (g == uint.MaxValue) { list.Add("no gpu"); return list; }
                 Func<string> st = () => { var m = c.ActiveMode(g); return ModeName(m) + " cols=" + string.Join(",", c.Colors(g).ConvertAll(x => x.ToString("X6")).ToArray()); };
                 list.Add("start " + st());
-                c.SetNamedMode(g, "Rainbow"); System.Threading.Thread.Sleep(1500); list.Add("after Rainbow " + st());
-                c.SetNamedMode(g, "Direct"); c.SetColors(g, new List<uint> { 0xFFFFFF, 0xFFFFFF, 0xFFFFFF }); System.Threading.Thread.Sleep(1500); list.Add("after Direct white " + st());
-                c.Fill(g, 0xFFFFFF); System.Threading.Thread.Sleep(1500); list.Add("after Fill white " + st());
             }
             return list;
         }
@@ -268,11 +266,14 @@ namespace SGCtoys
             throw new Exception("OpenRGB 서버에 연결하지 못했어요: " + (last != null ? last.Message : ""));
         }
 
-        // 프로토콜 버전 0으로 대화 (장치 데이터 형식이 가장 단순)
+        // 프로토콜 버전 3으로 대화: v3부터 효과마다 밝기 값이 있어 밝기 0으로 꺼진 장치(MSI 그래픽카드)를 다시 켤 수 있음
         sealed class Client : IDisposable
         {
             readonly TcpClient tcp;
             readonly NetworkStream s;
+            uint proto;                              // 서버와 합의한 버전 (0~3)
+            int StrN { get { return proto >= 1 ? 6 : 5; } }   // v1부터 vendor 문자열 추가
+            int ModeN { get { return proto >= 3 ? 48 : 36; } } // v3부터 brightness_min/max/brightness 추가
 
             public Client()
             {
@@ -280,7 +281,42 @@ namespace SGCtoys
                 tcp.ReceiveTimeout = tcp.SendTimeout = 5000;
                 tcp.Connect("127.0.0.1", Port);
                 s = tcp.GetStream();
+                Send(0, REQUEST_PROTOCOL_VERSION, BitConverter.GetBytes((uint)3));
+                proto = Math.Min(3u, BitConverter.ToUInt32(Receive(REQUEST_PROTOCOL_VERSION), 0));
                 Send(0, SET_CLIENT_NAME, Str0("SGCtoys"));
+            }
+
+            public static string LastModeInfo;
+            // 효과의 밝기를 최대로 (v3 이상). 반환: 바꾸기 전 밝기 (-1 = 지원 안 함)
+            public int MaxBrightness(uint i, string modeName)
+            {
+                if (proto < 3) return -1;
+                var data = Data(i);
+                var r = new BinaryReader(new MemoryStream(data));
+                r.ReadUInt32(); r.ReadInt32();
+                for (int k = 0; k < StrN; k++) ReadStr(r);
+                int modes = r.ReadUInt16(); r.ReadInt32();
+                for (int m = 0; m < modes; m++)
+                {
+                    long start = r.BaseStream.Position;
+                    string n = ReadStr(r);
+                    long fixedAt = r.BaseStream.Position;
+                    r.ReadBytes(ModeN); int cc = r.ReadUInt16(); r.ReadBytes(cc * 4);
+                    if (!string.Equals(n, modeName, StringComparison.OrdinalIgnoreCase)) continue;
+                    int len = (int)(r.BaseStream.Position - start);
+                    var mode = new byte[len];
+                    Array.Copy(data, start, mode, 0, len);
+                    int off = (int)(fixedAt - start);
+                    uint bmax = BitConverter.ToUInt32(mode, off + 20);
+                    int before = (int)BitConverter.ToUInt32(mode, off + 36);
+                    LastModeInfo = n + " flags=" + BitConverter.ToUInt32(mode, off + 4).ToString("X") + " bmin=" + BitConverter.ToUInt32(mode, off + 16) + " bmax=" + bmax + " b=" + before + " speed=" + BitConverter.ToUInt32(mode, off + 32) + " (" + BitConverter.ToUInt32(mode, off + 8) + "~" + BitConverter.ToUInt32(mode, off + 12) + ") colormode=" + BitConverter.ToUInt32(mode, off + 44);
+                    BitConverter.GetBytes(bmax).CopyTo(mode, off + 36);
+                    var b = new MemoryStream(); var w = new BinaryWriter(b);
+                    w.Write((uint)(4 + 4 + len)); w.Write(m); w.Write(mode);
+                    Send(i, UPDATEMODE, b.ToArray());
+                    return before;
+                }
+                return -1;
             }
 
             public void Send(uint dev, uint id, byte[] data)
@@ -316,9 +352,9 @@ namespace SGCtoys
             {
                 var r = new BinaryReader(new MemoryStream(Data(i)));
                 r.ReadUInt32(); r.ReadInt32();
-                for (int k = 0; k < 5; k++) ReadStr(r);
+                for (int k = 0; k < StrN; k++) ReadStr(r);
                 int modes = r.ReadUInt16(); r.ReadInt32();
-                for (int m = 0; m < modes; m++) { ReadStr(r); r.ReadBytes(36); int cc = r.ReadUInt16(); r.ReadBytes(cc * 4); }
+                for (int m = 0; m < modes; m++) { ReadStr(r); r.ReadBytes(ModeN); int cc = r.ReadUInt16(); r.ReadBytes(cc * 4); }
                 int zones = r.ReadUInt16();
                 for (int z = 0; z < zones; z++)
                 {
@@ -339,12 +375,12 @@ namespace SGCtoys
                 var data = Data(i);
                 var r = new BinaryReader(new MemoryStream(data));
                 r.ReadUInt32(); r.ReadInt32();
-                for (int k = 0; k < 5; k++) ReadStr(r);
+                for (int k = 0; k < StrN; k++) ReadStr(r);
                 int modes = r.ReadUInt16(); int active = r.ReadInt32();
                 for (int m = 0; m < modes; m++)
                 {
                     long start = r.BaseStream.Position;
-                    ReadStr(r); r.ReadBytes(36); int cc = r.ReadUInt16(); r.ReadBytes(cc * 4);
+                    ReadStr(r); r.ReadBytes(ModeN); int cc = r.ReadUInt16(); r.ReadBytes(cc * 4);
                     if (m == active)
                     {
                         int len = (int)(r.BaseStream.Position - start);
@@ -361,31 +397,34 @@ namespace SGCtoys
             {
                 var r = new BinaryReader(new MemoryStream(Data(i)));
                 r.ReadUInt32(); r.ReadInt32();
-                for (int k = 0; k < 5; k++) ReadStr(r);
+                for (int k = 0; k < StrN; k++) ReadStr(r);
                 int modes = r.ReadUInt16(); r.ReadInt32();
                 var list = new List<string>();
-                for (int m = 0; m < modes; m++) { list.Add(ReadStr(r)); r.ReadBytes(36); int cc = r.ReadUInt16(); r.ReadBytes(cc * 4); }
+                for (int m = 0; m < modes; m++) { list.Add(ReadStr(r)); r.ReadBytes(ModeN); int cc = r.ReadUInt16(); r.ReadBytes(cc * 4); }
                 return list;
             }
 
             // 이름이 "Off"인 효과가 있으면 그걸로 (하드웨어 끄기 — 직접 색 보내기보다 확실)
-            public bool SetNamedMode(uint i, string name)
+            public bool SetNamedMode(uint i, string name) { return SetNamedMode(i, name, false); }
+
+            // save = true: 장치 자체에 저장 (MSI 그래픽카드는 "수동 저장" 플래그가 있는 효과)
+            public bool SetNamedMode(uint i, string name, bool save)
             {
                 var data = Data(i);
                 var r = new BinaryReader(new MemoryStream(data));
                 r.ReadUInt32(); r.ReadInt32();
-                for (int k = 0; k < 5; k++) ReadStr(r);
+                for (int k = 0; k < StrN; k++) ReadStr(r);
                 int modes = r.ReadUInt16(); r.ReadInt32();
                 for (int m = 0; m < modes; m++)
                 {
                     long start = r.BaseStream.Position;
-                    string n = ReadStr(r); r.ReadBytes(36); int cc = r.ReadUInt16(); r.ReadBytes(cc * 4);
+                    string n = ReadStr(r); r.ReadBytes(ModeN); int cc = r.ReadUInt16(); r.ReadBytes(cc * 4);
                     if (string.Equals(n, name, StringComparison.OrdinalIgnoreCase))
                     {
                         int len = (int)(r.BaseStream.Position - start);
                         var b = new MemoryStream(); var w = new BinaryWriter(b);
                         w.Write((uint)(4 + 4 + len)); w.Write(m); w.Write(data, (int)start, len);
-                        Send(i, UPDATEMODE, b.ToArray());
+                        Send(i, UPDATEMODE, b.ToArray()); if (save) Send(i, SAVEMODE, b.ToArray());
                         return true;
                     }
                 }
@@ -401,6 +440,7 @@ namespace SGCtoys
                 if (leds <= 0) return;
                 uint bgr = (rgb >> 16 & 0xFF) | (rgb & 0xFF00) | ((rgb & 0xFF) << 16); // OpenRGB 색 = 0x00BBGGRR
                 Send(i, SETCUSTOMMODE, new byte[0]);
+                MaxBrightness(i, "Direct"); // MSI 그래픽카드: 밝기가 낮게(5) 남아 있으면 색을 보내도 안 보임
                 var body = new MemoryStream();
                 var w = new BinaryWriter(body);
                 w.Write((uint)(4 + 2 + leds * 4)); w.Write((ushort)leds);
@@ -435,9 +475,9 @@ namespace SGCtoys
                 var list = new List<string>();
                 var r = new BinaryReader(new MemoryStream(Data(i)));
                 r.ReadUInt32(); r.ReadInt32();
-                for (int k = 0; k < 5; k++) ReadStr(r);
+                for (int k = 0; k < StrN; k++) ReadStr(r);
                 int modes = r.ReadUInt16(); r.ReadInt32();
-                for (int m = 0; m < modes; m++) { ReadStr(r); r.ReadBytes(36); int cc = r.ReadUInt16(); r.ReadBytes(cc * 4); }
+                for (int m = 0; m < modes; m++) { ReadStr(r); r.ReadBytes(ModeN); int cc = r.ReadUInt16(); r.ReadBytes(cc * 4); }
                 int zones = r.ReadUInt16();
                 for (int z = 0; z < zones; z++)
                 {
@@ -451,7 +491,7 @@ namespace SGCtoys
 
             public uint Count() { Send(0, REQUEST_CONTROLLER_COUNT, new byte[0]); return BitConverter.ToUInt32(Receive(REQUEST_CONTROLLER_COUNT), 0); }
 
-            byte[] Data(uint i) { Send(i, REQUEST_CONTROLLER_DATA, new byte[0]); return Receive(REQUEST_CONTROLLER_DATA); }
+            byte[] Data(uint i) { Send(i, REQUEST_CONTROLLER_DATA, proto > 0 ? BitConverter.GetBytes(proto) : new byte[0]); return Receive(REQUEST_CONTROLLER_DATA); }
 
             public string Name(uint i)
             {
@@ -468,12 +508,12 @@ namespace SGCtoys
             {
                 var r = new BinaryReader(new MemoryStream(Data(i)));
                 r.ReadUInt32(); r.ReadInt32();                    // data_size, type
-                for (int k = 0; k < 5; k++) ReadStr(r);           // name, description, version, serial, location
+                for (int k = 0; k < StrN; k++) ReadStr(r);           // name, description, version, serial, location
                 int modes = r.ReadUInt16(); r.ReadInt32();        // num_modes, active_mode
                 for (int m = 0; m < modes; m++)
                 {
                     ReadStr(r);
-                    r.ReadBytes(4 * 9);                           // value, flags, speed_min/max, colors_min/max, speed, direction, color_mode
+                    r.ReadBytes(ModeN);                           // value, flags, speed_min/max, (v3: brightness_min/max), colors_min/max, speed, (v3: brightness), direction, color_mode
                     int colors = r.ReadUInt16(); r.ReadBytes(colors * 4);
                 }
                 int zones = r.ReadUInt16();
