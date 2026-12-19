@@ -74,6 +74,26 @@ namespace SGCtoys
         public readonly BrightnessModule Brightness;
         public readonly TaskbarTweaksModule Taskbar;
         public readonly OtpTray OtpTray = new OtpTray();
+        static void PromoteTrayIcons()
+        {
+            try
+            {
+                using (var root = Registry.CurrentUser.OpenSubKey(@"Control Panel\NotifyIconSettings", true))
+                {
+                    if (root == null) return;
+                    foreach (var name in root.GetSubKeyNames())
+                        using (var k = root.OpenSubKey(name, true))
+                        {
+                            var path = k == null ? null : k.GetValue("ExecutablePath") as string;
+                            if (path == null || !string.Equals(path, Application.ExecutablePath, StringComparison.OrdinalIgnoreCase)) continue;
+                            var cur = k.GetValue("IsPromoted");
+                            if (!(cur is int) || (int)cur != 1) k.SetValue("IsPromoted", 1, RegistryValueKind.DWord);
+                        }
+                }
+            }
+            catch { }
+        }
+
         public void RunOnUi(Action a) { try { invoker.BeginInvoke(a); } catch { } }
 
         readonly Control invoker; // 다른 스레드 → UI 스레드 전달용
@@ -110,6 +130,8 @@ namespace SGCtoys
                 MessageBox.Show("키보드 훅을 설치하지 못했어요. KeyLayer와 볼륨 표시가 동작하지 않습니다.", Program.AppName);
 
             MakeTrayIcons();
+            // 트레이 아이콘을 숨김 영역(^)이 아닌 작업 표시줄에 — 새로 등록된 아이콘은 Windows가 숨김으로 두므로 켤 때마다 맞춤
+            new Thread(() => { Thread.Sleep(5000); PromoteTrayIcons(); Thread.Sleep(55000); PromoteTrayIcons(); }) { IsBackground = true }.Start();
 
             var menu = new ContextMenuStrip();
             var open = new ToolStripMenuItem("대시보드 열기", null, delegate { ShowDashboard(); });
