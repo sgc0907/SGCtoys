@@ -50,8 +50,10 @@ namespace SGCtoys
             pages["paste"] = BuildPaste;
             pages["vpn"] = BuildVpn;
             pages["otp"] = BuildOtp;
+            pages["lighting"] = BuildLighting;
 
             // Dock=Top은 나중에 추가한 것이 위로 가므로 역순으로 추가
+            AddNav("lighting", "\uE781", "Lighting", null);
             AddNav("otp", "\uE8D7", "OTPVault", null);
             AddNav("vpn", "\uE705", "JapanGate", () => Settings.Current.VpnEnabled && app.Vpn.State == VpnState.Connected);
             AddNav("paste", "\uE722", "SnapClip·PasteDrop", () => Settings.Current.PasteImageEnabled || Settings.Current.CaptureEnabled);

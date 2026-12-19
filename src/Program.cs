@@ -68,6 +68,7 @@ namespace SGCtoys
         public readonly BrightnessModule Brightness;
         public readonly TaskbarTweaksModule Taskbar;
         public readonly OtpTray OtpTray = new OtpTray();
+        public void RunOnUi(Action a) { try { invoker.BeginInvoke(a); } catch { } }
 
         readonly Control invoker; // 다른 스레드 → UI 스레드 전달용
         readonly NotifyIcon tray;
@@ -167,6 +168,7 @@ namespace SGCtoys
             Brightness.SetEnabled(s.BrightnessEnabled);
             Taskbar.SetEnabled(s.TaskbarWheelVolume || s.TaskbarMiddleClose);
             OtpTray.Refresh();
+            OtpTray.WatchEnteExports();
             if (s.BrightnessEnabled) Brightness.UpdateIcon();
             vpnItem.Visible = vpnSep.Visible = s.VpnEnabled;
             KeyboardHook.InvalidateExclusion();

@@ -20,7 +20,10 @@ namespace SGCtoys
 
         const uint REQUEST_CONTROLLER_COUNT = 0, REQUEST_CONTROLLER_DATA = 1, REQUEST_PROTOCOL_VERSION = 40,
                    SET_CLIENT_NAME = 50, REQUEST_SAVE_PROFILE = 151, REQUEST_LOAD_PROFILE = 152,
-                   UPDATELEDS = 1050, SETCUSTOMMODE = 1100;
+                   UPDATELEDS = 1050, SETCUSTOMMODE = 1100, RESIZEZONE = 1000, UPDATEMODE = 1101;
+        // 끄기 전 장치별 효과(모드) 원본 바이트 — 되돌릴 때 그대로 다시 보냄 (팬은 프로필에 안 남아서)
+        static readonly Dictionary<uint, byte[]> savedModes = new Dictionary<uint, byte[]>();
+        const int ArgbLeds = 120; // ARGB 헤더 크기 (OpenRGB 기본 0이라 팬에 명령이 안 감 → 팬 여러 개 연결돼도 덮도록 넉넉히)
 
         public static bool Installed { get { return File.Exists(Exe); } }
 
@@ -33,25 +36,47 @@ namespace SGCtoys
             try { Process.Start(new ProcessStartInfo(Exe, "--server --startminimized") { UseShellExecute = true }); } catch { }
         }
 
+        // 모든 장치를 한 색으로 (검정 = 끄기)
+        public static string SetAll(uint rgb)
+        {
+            try
+            {
+                using (var c = Connect())
+                {
+                    uint n = c.Count();
+                    for (uint i = 0; i < n; i++) c.Fill(i, rgb);
+                }
+                return null;
+            }
+            catch (Exception e) { return e.Message; }
+        }
+
+        // 확인용: 장치별 "이름: 첫 LED 색" (0x00BBGGRR)
+        public static List<string> State()
+        {
+            var list = new List<string>();
+            using (var c = Connect())
+            {
+                uint n = c.Count();
+                for (uint i = 0; i < n; i++)
+                {
+                    var cols = c.Colors(i);
+                    bool allBlack = cols.TrueForAll(x => (x & 0xFFFFFF) == 0);
+                    list.Add(c.Name(i) + ": " + (allBlack ? "꺼짐" : "켜짐 #" + string.Join(",", cols.ConvertAll(x => ((x & 0xFF) << 16 | (x & 0xFF00) | (x >> 16 & 0xFF)).ToString("X6")).ToArray())));
+                }
+            }
+            return list;
+        }
+
         public static string TurnOff()
         {
             try
             {
                 using (var c = Connect())
                 {
-                    if (!Off) c.Send(0, REQUEST_SAVE_PROFILE, Str0(Profile)); // 이미 꺼 둔 상태를 덮어쓰지 않게
                     uint n = c.Count();
-                    for (uint i = 0; i < n; i++)
-                    {
-                        int leds = c.LedCount(i);
-                        if (leds <= 0) continue;
-                        c.Send(i, SETCUSTOMMODE, new byte[0]);
-                        var body = new MemoryStream();
-                        var w = new BinaryWriter(body);
-                        w.Write((uint)(4 + 2 + leds * 4)); w.Write((ushort)leds);
-                        for (int k = 0; k < leds; k++) w.Write(0u); // 검정
-                        c.Send(i, UPDATELEDS, body.ToArray());
-                    }
+                    if (!Off) { savedModes.Clear(); for (uint i = 0; i < n; i++) { var m = c.ActiveMode(i); if (m != null) savedModes[i] = m; } }
+                    for (uint i = 0; i < n; i++) c.Fill(i, 0);
                     Off = true;
                     return null;
                 }
@@ -63,11 +88,24 @@ namespace SGCtoys
         {
             try
             {
-                using (var c = Connect()) c.Send(0, REQUEST_LOAD_PROFILE, Str0(Profile));
+                using (var c = Connect())
+                    foreach (var kv in savedModes)
+                    {
+                        var b = new MemoryStream(); var w = new BinaryWriter(b);
+                        w.Write((uint)(4 + kv.Value.Length)); w.Write(kv.Value); // data_size + (mode_idx + mode 데이터)
+                        c.Send(kv.Key, UPDATEMODE, b.ToArray());
+                    }
                 Off = false;
                 return null;
             }
             catch (Exception e) { return e.Message; }
+        }
+
+        public static List<string> ZoneInfo()
+        {
+            var list = new List<string>();
+            using (var c = Connect()) { uint n = c.Count(); for (uint i = 0; i < n; i++) foreach (var z in c.Zones(i)) list.Add(c.Name(i) + " | " + z); }
+            return list;
         }
 
         public static List<string> Devices()
@@ -138,6 +176,96 @@ namespace SGCtoys
                 return b;
             }
 
+            // 크기가 0인 ARGB 헤더를 넉넉한 크기로 (팬 조명이 여기에 연결됨)
+            public void SizeArgbZones(uint i)
+            {
+                var r = new BinaryReader(new MemoryStream(Data(i)));
+                r.ReadUInt32(); r.ReadInt32();
+                for (int k = 0; k < 5; k++) ReadStr(r);
+                int modes = r.ReadUInt16(); r.ReadInt32();
+                for (int m = 0; m < modes; m++) { ReadStr(r); r.ReadBytes(36); int cc = r.ReadUInt16(); r.ReadBytes(cc * 4); }
+                int zones = r.ReadUInt16();
+                for (int z = 0; z < zones; z++)
+                {
+                    ReadStr(r); r.ReadInt32(); r.ReadUInt32(); uint max = r.ReadUInt32(), cnt = r.ReadUInt32();
+                    int ml = r.ReadUInt16(); r.ReadBytes(ml);
+                    if (cnt == 0 && max > 0)
+                    {
+                        var b = new MemoryStream(); var w = new BinaryWriter(b);
+                        w.Write(z); w.Write((int)Math.Min(ArgbLeds, max));
+                        Send(i, RESIZEZONE, b.ToArray());
+                    }
+                }
+            }
+
+            // 지금 켜진 효과: mode_idx(int) + 모드 데이터 원본
+            public byte[] ActiveMode(uint i)
+            {
+                var data = Data(i);
+                var r = new BinaryReader(new MemoryStream(data));
+                r.ReadUInt32(); r.ReadInt32();
+                for (int k = 0; k < 5; k++) ReadStr(r);
+                int modes = r.ReadUInt16(); int active = r.ReadInt32();
+                for (int m = 0; m < modes; m++)
+                {
+                    long start = r.BaseStream.Position;
+                    ReadStr(r); r.ReadBytes(36); int cc = r.ReadUInt16(); r.ReadBytes(cc * 4);
+                    if (m == active)
+                    {
+                        int len = (int)(r.BaseStream.Position - start);
+                        var o = new byte[4 + len];
+                        BitConverter.GetBytes(active).CopyTo(o, 0);
+                        Array.Copy(data, start, o, 4, len);
+                        return o;
+                    }
+                }
+                return null;
+            }
+
+            public void Fill(uint i, uint rgb)
+            {
+                SizeArgbZones(i);
+                int leds = LedCount(i);
+                if (leds <= 0) return;
+                uint bgr = (rgb >> 16 & 0xFF) | (rgb & 0xFF00) | ((rgb & 0xFF) << 16); // OpenRGB 색 = 0x00BBGGRR
+                Send(i, SETCUSTOMMODE, new byte[0]);
+                var body = new MemoryStream();
+                var w = new BinaryWriter(body);
+                w.Write((uint)(4 + 2 + leds * 4)); w.Write((ushort)leds);
+                for (int k = 0; k < leds; k++) w.Write(bgr);
+                Send(i, UPDATELEDS, body.ToArray());
+            }
+
+            public List<uint> Colors(uint i)
+            {
+                var r = Reader(i);
+                int leds = r.ReadUInt16();
+                for (int k = 0; k < leds; k++) { ReadStr(r); r.ReadUInt32(); }
+                int n = r.ReadUInt16();
+                var list = new List<uint>();
+                for (int k = 0; k < n; k++) list.Add(r.ReadUInt32());
+                return list;
+            }
+
+            public List<string> Zones(uint i)
+            {
+                var list = new List<string>();
+                var r = new BinaryReader(new MemoryStream(Data(i)));
+                r.ReadUInt32(); r.ReadInt32();
+                for (int k = 0; k < 5; k++) ReadStr(r);
+                int modes = r.ReadUInt16(); r.ReadInt32();
+                for (int m = 0; m < modes; m++) { ReadStr(r); r.ReadBytes(36); int cc = r.ReadUInt16(); r.ReadBytes(cc * 4); }
+                int zones = r.ReadUInt16();
+                for (int z = 0; z < zones; z++)
+                {
+                    string name = ReadStr(r);
+                    int type = r.ReadInt32(); uint min = r.ReadUInt32(), max = r.ReadUInt32(), cnt = r.ReadUInt32();
+                    int ml = r.ReadUInt16(); r.ReadBytes(ml);
+                    list.Add(z + ":" + name + " type" + type + " min" + min + " max" + max + " count" + cnt);
+                }
+                return list;
+            }
+
             public uint Count() { Send(0, REQUEST_CONTROLLER_COUNT, new byte[0]); return BitConverter.ToUInt32(Receive(REQUEST_CONTROLLER_COUNT), 0); }
 
             byte[] Data(uint i) { Send(i, REQUEST_CONTROLLER_DATA, new byte[0]); return Receive(REQUEST_CONTROLLER_DATA); }
@@ -150,7 +278,10 @@ namespace SGCtoys
             }
 
             // 장치 데이터(v0)를 LED 개수까지 따라 읽는다
-            public int LedCount(uint i)
+            public int LedCount(uint i) { return Reader(i).ReadUInt16(); }
+
+            // 장치 데이터를 num_leds 바로 앞까지 읽은 reader
+            BinaryReader Reader(uint i)
             {
                 var r = new BinaryReader(new MemoryStream(Data(i)));
                 r.ReadUInt32(); r.ReadInt32();                    // data_size, type
@@ -169,7 +300,7 @@ namespace SGCtoys
                     r.ReadBytes(4 * 4);                           // type, leds_min, leds_max, leds_count
                     int matrixLen = r.ReadUInt16(); r.ReadBytes(matrixLen);
                 }
-                return r.ReadUInt16();                            // num_leds
+                return r;
             }
 
             static string ReadStr(BinaryReader r)

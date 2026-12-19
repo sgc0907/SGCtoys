@@ -134,9 +134,48 @@ namespace SGCtoys
             tray.Visible = true;
         }
 
+        // Ente Auth 내보내기 파일(ente-auth-codes*.txt, 평문 otpauth 목록)이 다운로드/문서/바탕화면에 생기면
+        // 자동으로 가져오고 원본은 휴지통으로 (비밀키 평문이 디스크에 남지 않게)
+        readonly List<FileSystemWatcher> watchers = new List<FileSystemWatcher>();
+        public void WatchEnteExports()
+        {
+            if (watchers.Count > 0) return;
+            string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            foreach (var dir in new[] { Path.Combine(home, "Downloads"), Path.Combine(home, "Documents"), Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory) })
+            {
+                if (!Directory.Exists(dir)) continue;
+                foreach (var f in Directory.GetFiles(dir, "ente*.txt")) ImportEnteFile(f);
+                var w = new FileSystemWatcher(dir, "ente*.txt") { NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite };
+                FileSystemEventHandler h = (s, e) => SgcApp.Instance.RunOnUi((Action)(() => ImportEnteFile(e.FullPath)));
+                w.Created += h; w.Changed += h; w.Renamed += (s, e) => h(s, e);
+                w.EnableRaisingEvents = true;
+                watchers.Add(w);
+            }
+        }
+
+        void ImportEnteFile(string path)
+        {
+            string text = null;
+            for (int i = 0; i < 20 && text == null; i++) // 쓰는 중이면 잠시 기다림
+            {
+                try { text = File.ReadAllText(path); } catch (IOException) { System.Threading.Thread.Sleep(250); } catch { return; }
+            }
+            if (text == null || text.IndexOf("otpauth://", StringComparison.OrdinalIgnoreCase) < 0) return;
+            var list = OtpStore.Load();
+            int bad;
+            int added = OtpStore.Import(list, text, out bad);
+            if (!list.Exists(e => e.Favorite) && list.Count > 0) list[0].Favorite = true; // 자물쇠가 바로 뜨도록 첫 항목을 즐겨찾기
+            OtpStore.Save(list);
+            try { Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(path, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin); } catch { }
+            Refresh();
+            if (tray != null) tray.ShowBalloonTip(4000, "OTPVault", "Ente에서 " + added + "개를 가져왔어요" + (bad > 0 ? " (읽지 못한 줄 " + bad + "개)" : "") + ". 내보낸 파일은 휴지통으로 보냈어요.", System.Windows.Forms.ToolTipIcon.Info);
+        }
+
         public void Hide() { if (tray != null) { tray.Visible = false; tray.Dispose(); tray = null; } }
 
-        void CopyFavorite()
+        public bool HasFavorite { get { return tray != null; } }
+
+        public void CopyFavorite()
         {
             var fav = OtpStore.Load().FirstOrDefault(e => e.Favorite);
             if (fav == null) { Refresh(); return; }
