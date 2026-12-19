@@ -125,7 +125,7 @@ namespace SGCtoys
             Brightness = new BrightnessModule();
             Taskbar = new TaskbarTweaksModule(VolumeOsd);
             Worker.Enqueue(OpenRgb.EnsureServer); // 조명 제어용 OpenRGB 서버
-            Worker.Enqueue(() => { System.Threading.Thread.Sleep(8000); BrightnessModule.LightLog("startup on", OpenRgb.EnsureOn()); }); // 평소엔 조명 켜 둠
+            Worker.Enqueue(() => { System.Threading.Thread.Sleep(8000); BrightnessModule.LightLog("startup on", OpenRgb.EnsureOn()); if (MysticGpu.Available) BrightnessModule.LightLog("startup gpu on request", MysticGpu.Request(true)); }); // 평소엔 조명 켜 둠 (그래픽카드: 흰색 Breathing)
             KeyboardHook.Register(KeyLayer);  // 등록 순서 = 키를 받는 순서
             KeyboardHook.Register(VolumeOsd);
             KeyboardHook.Register(Capture);

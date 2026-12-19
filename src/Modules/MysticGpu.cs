@@ -31,10 +31,9 @@ namespace SGCtoys
         }
 
         // 관리자 작업 쪽: SGCtoys.exe --gpu-light on|off
-        // off: 지금 효과·색을 저장하고 Off. on: 저장한 효과로 (없거나 Off였으면 Rainbow)
+        // off: Off. on: 흰색 Breathing (사용자가 정한 기본값)
         public static int Cli(string cmd)
         {
-            string state = Path.Combine(Settings.Dir, "gpu-light.txt");
             Action<string> log = s => BrightnessModule.LightLog("gpu " + cmd, s);
             try
             {
@@ -50,28 +49,11 @@ namespace SGCtoys
                     int n; int.TryParse(counts[d], out n);
                     for (int i = 0; i < n; i++)
                     {
-                        if (cmd == "off")
-                        {
-                            IntPtr cs; int r, g, b;
-                            MLAPI_GetLedStyle(types[d], i, out cs);
-                            string cur = cs == IntPtr.Zero ? "" : Marshal.PtrToStringBSTR(cs);
-                            MLAPI_GetLedColor(types[d], i, out r, out g, out b);
-                            if (!string.Equals(cur, "Off", StringComparison.OrdinalIgnoreCase))
-                                File.WriteAllText(state, cur + "|" + r + "|" + g + "|" + b);
-                            rc = MLAPI_SetLedStyle(types[d], i, "Off");
-                        }
+                        if (cmd == "off") rc = MLAPI_SetLedStyle(types[d], i, "Off");
                         else
-                        {
-                            string style = "Rainbow"; int r = 255, g = 255, b = 255;
-                            try
-                            {
-                                var p = File.ReadAllText(state).Split('|');
-                                if (p.Length == 4 && p[0].Length > 0 && !string.Equals(p[0], "Off", StringComparison.OrdinalIgnoreCase))
-                                { style = p[0]; r = int.Parse(p[1]); g = int.Parse(p[2]); b = int.Parse(p[3]); }
-                            }
-                            catch { }
-                            rc = MLAPI_SetLedStyle(types[d], i, style);
-                            MLAPI_SetLedColor(types[d], i, r, g, b);
+                        {   // 평소(기본값): 흰색 Breathing — 사용자 지정
+                            rc = MLAPI_SetLedStyle(types[d], i, "Breathing");
+                            MLAPI_SetLedColor(types[d], i, 255, 255, 255);
                         }
                         log(types[d] + "[" + i + "] -> " + rc);
                     }
