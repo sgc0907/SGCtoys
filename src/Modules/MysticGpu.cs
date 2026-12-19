@@ -49,13 +49,20 @@ namespace SGCtoys
                     int n; int.TryParse(counts[d], out n);
                     for (int i = 0; i < n; i++)
                     {
-                        if (cmd == "off") rc = MLAPI_SetLedStyle(types[d], i, "Off");
+                        if (cmd == "off")
+                        {   // "Off" 효과는 성공(0)을 돌려주지만 LED가 안 꺼짐(사용자 확인) → 정지 효과 + 검정색으로 끔
+                            rc = MLAPI_SetLedStyle(types[d], i, "NoAnimation");
+                            int rc2 = MLAPI_SetLedColor(types[d], i, 0, 0, 0);
+                            if (rc == 0) rc = rc2;
+                        }
                         else
                         {   // 평소(기본값): 흰색 Breathing — 사용자 지정
                             rc = MLAPI_SetLedStyle(types[d], i, "Breathing");
                             MLAPI_SetLedColor(types[d], i, 255, 255, 255);
                         }
-                        log(types[d] + "[" + i + "] -> " + rc);
+                        IntPtr now; int cr, cg, cb;
+                        MLAPI_GetLedStyle(types[d], i, out now); MLAPI_GetLedColor(types[d], i, out cr, out cg, out cb);
+                        log(types[d] + "[" + i + "] -> " + rc + " (now " + (now == IntPtr.Zero ? "?" : Marshal.PtrToStringBSTR(now)) + " " + cr + "," + cg + "," + cb + ")");
                     }
                 }
                 return 0;
