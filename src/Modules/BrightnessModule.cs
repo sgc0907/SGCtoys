@@ -203,7 +203,7 @@ namespace SGCtoys
         }
         // 모니터를 끌 때 본체 조명(OpenRGB)도 끄고, 키보드·마우스 입력이 들어오면 되돌린다
         // 조명 연동 기록 (%APPDATA%\SGCtoys\lighting.log) — 화면이 꺼져 있을 때 일어난 일을 나중에 확인
-        static void LightLog(string what, string err)
+        internal static void LightLog(string what, string err)
         {
             try { System.IO.File.AppendAllText(System.IO.Path.Combine(Settings.Dir, "lighting.log"), DateTime.Now.ToString("MM-dd HH:mm:ss ") + what + " " + (err ?? "ok") + Environment.NewLine); } catch { }
         }

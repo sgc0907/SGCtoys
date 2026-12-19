@@ -22,7 +22,9 @@ namespace SGCtoys
                    SET_CLIENT_NAME = 50, REQUEST_SAVE_PROFILE = 151, REQUEST_LOAD_PROFILE = 152,
                    UPDATELEDS = 1050, SETCUSTOMMODE = 1100, RESIZEZONE = 1000, UPDATEMODE = 1101, REQUEST_RESCAN_DEVICES = 140;
         // 끄기 전 장치별 효과(모드) 원본 바이트 — 되돌릴 때 그대로 다시 보냄 (팬은 프로필에 안 남아서)
-        static readonly Dictionary<uint, byte[]> savedModes = new Dictionary<uint, byte[]>();
+        // 끄기 전 상태 (장치 이름 기준 — ASUS 장치가 사라졌다 나타나면 번호가 바뀜)
+        sealed class Saved { public byte[] Mode; public List<uint> Colors; public bool WasOff; }
+        static readonly Dictionary<string, Saved> saved = new Dictionary<string, Saved>();
         const int ArgbLeds = 120; // ARGB 헤더 크기 (OpenRGB 기본 0이라 팬에 명령이 안 감 → 팬 여러 개 연결돼도 덮도록 넉넉히)
 
         public static bool Installed { get { return File.Exists(Exe); } }
@@ -76,7 +78,15 @@ namespace SGCtoys
                 using (var c = Connect())
                 {
                     uint n = c.Count();
-                    if (!Off) { savedModes.Clear(); for (uint i = 0; i < n; i++) { var m = c.ActiveMode(i); if (m != null) savedModes[i] = m; } }
+                    if (!Off)
+                    {
+                        saved.Clear();
+                        for (uint i = 0; i < n; i++)
+                        {
+                            var m = c.ActiveMode(i);
+                            saved[c.Name(i)] = new Saved { Mode = m, Colors = c.Colors(i), WasOff = LooksOff(c, i, m) };
+                        }
+                    }
                     for (uint i = 0; i < n; i++) { c.Fill(i, 0); c.SetNamedMode(i, "Off"); }
                     Off = true;
                     return null;
@@ -85,21 +95,129 @@ namespace SGCtoys
             catch (Exception e) { return e.Message; }
         }
 
+        // 모니터 끄기에서 돌아올 때: 꺼 두기 전 효과로. 그때도 꺼져 있었으면 평소 켜짐 효과로 켬
         public static string Restore()
         {
             try
             {
                 using (var c = Connect())
-                    foreach (var kv in savedModes)
+                {
+                    uint n = c.Count();
+                    for (uint i = 0; i < n; i++)
                     {
-                        var b = new MemoryStream(); var w = new BinaryWriter(b);
-                        w.Write((uint)(4 + kv.Value.Length)); w.Write(kv.Value); // data_size + (mode_idx + mode 데이터)
-                        c.Send(kv.Key, UPDATEMODE, b.ToArray());
+                        Saved sv;
+                        if (saved.TryGetValue(c.Name(i), out sv) && !sv.WasOff && sv.Mode != null)
+                        {
+                            if (IsDirect(ModeName(sv.Mode)))
+                            {   // 직접 색 모드: MSI 그래픽카드는 UPDATEMODE로는 안 바뀌고 SETCUSTOMMODE + 색으로만 켜짐
+                                c.Send(i, SETCUSTOMMODE, new byte[0]);
+                                c.SetColors(i, sv.Colors);
+                            }
+                            else
+                            {
+                                var b = new MemoryStream(); var w = new BinaryWriter(b);
+                                w.Write((uint)(4 + sv.Mode.Length)); w.Write(sv.Mode); // data_size + (mode_idx + mode 데이터)
+                                c.Send(i, UPDATEMODE, b.ToArray());
+                            }
+                        }
+                        else TurnOnDevice(c, i);
                     }
+                }
                 Off = false;
                 return null;
             }
             catch (Exception e) { return e.Message; }
+        }
+
+        // 평소에는 켜 둠: 꺼진 장치만 켜짐 효과로 (켜져 있는 건 건드리지 않음)
+        public static string EnsureOn()
+        {
+            try
+            {
+                var done = new List<string>();
+                using (var c = Connect())
+                {
+                    uint n = c.Count();
+                    for (uint i = 0; i < n; i++)
+                        if (LooksOff(c, i, c.ActiveMode(i))) done.Add(c.Name(i) + " -> " + TurnOnDevice(c, i));
+                }
+                Off = false;
+                return done.Count == 0 ? null : "켬: " + string.Join(", ", done.ToArray());
+            }
+            catch (Exception e) { return e.Message; }
+        }
+
+        // 평소 켜짐 효과: 장치가 가진 것 중 앞쪽 우선
+        static readonly string[] OnModes = { "Rainbow", "Spectrum Cycle", "Color Cycle", "Rainbow Wave", "Breathing", "Static" };
+
+        static string TurnOnDevice(Client c, uint i)
+        {
+            var names = c.ModeNames(i);
+            foreach (var want in OnModes)
+                foreach (var have in names)
+                    if (string.Equals(want, have, StringComparison.OrdinalIgnoreCase) && have != "Static" && c.SetNamedMode(i, have))
+                    {
+                        System.Threading.Thread.Sleep(300);
+                        if (string.Equals(ModeName(c.ActiveMode(i) ?? new byte[6]), have, StringComparison.OrdinalIgnoreCase)) return have;
+                        goto white; // 효과 바꾸기를 안 받는 장치 (MSI 그래픽카드)
+                    }
+            white:
+            c.Fill(i, 0xFFFFFF); // 흰색 직접 (SETCUSTOMMODE + 색)
+            return "white";
+        }
+
+        // "Off" 효과이거나, 직접 색 모드인데 전부 검정이면 꺼진 것
+        static bool LooksOff(Client c, uint i, byte[] mode)
+        {
+            if (mode == null) return true;
+            string name = ModeName(mode);
+            if (string.Equals(name, "Off", StringComparison.OrdinalIgnoreCase)) return true;
+            if (IsDirect(name) || string.Equals(name, "Static", StringComparison.OrdinalIgnoreCase))
+            {
+                var cols = c.Colors(i);
+                return cols.Count > 0 && cols.TrueForAll(x => (x & 0xFFFFFF) == 0);
+            }
+            return false;
+        }
+
+        static bool IsDirect(string name) { return string.Equals(name, "Direct", StringComparison.OrdinalIgnoreCase) || string.Equals(name, "Custom", StringComparison.OrdinalIgnoreCase); }
+
+        static string ModeName(byte[] mode) // mode = int idx + (ushort len + 이름\0) ...
+        {
+            int len = BitConverter.ToUInt16(mode, 4);
+            return Encoding.ASCII.GetString(mode, 6, Math.Max(0, len - 1));
+        }
+
+        public static List<string> GpuTry()
+        {
+            var list = new List<string>();
+            using (var c = Connect())
+            {
+                uint g = uint.MaxValue; uint n = c.Count();
+                for (uint i = 0; i < n; i++) if (c.Name(i).Contains("GeForce")) g = i;
+                if (g == uint.MaxValue) { list.Add("no gpu"); return list; }
+                Func<string> st = () => { var m = c.ActiveMode(g); return ModeName(m) + " cols=" + string.Join(",", c.Colors(g).ConvertAll(x => x.ToString("X6")).ToArray()); };
+                list.Add("start " + st());
+                c.SetNamedMode(g, "Rainbow"); System.Threading.Thread.Sleep(1500); list.Add("after Rainbow " + st());
+                c.SetNamedMode(g, "Direct"); c.SetColors(g, new List<uint> { 0xFFFFFF, 0xFFFFFF, 0xFFFFFF }); System.Threading.Thread.Sleep(1500); list.Add("after Direct white " + st());
+                c.Fill(g, 0xFFFFFF); System.Threading.Thread.Sleep(1500); list.Add("after Fill white " + st());
+            }
+            return list;
+        }
+
+        public static List<string> ModeReport()
+        {
+            var list = new List<string>();
+            using (var c = Connect())
+            {
+                uint n = c.Count();
+                for (uint i = 0; i < n; i++)
+                {
+                    var m = c.ActiveMode(i);
+                    list.Add(c.Name(i) + " | 현재 " + (m == null ? "?" : ModeName(m)) + (LooksOff(c, i, m) ? " (꺼짐)" : " (켜짐)") + " | " + string.Join(",", c.ModeNames(i).ToArray()));
+                }
+            }
+            return list;
         }
 
         public static List<string> Diag(bool rescan)
@@ -287,6 +405,17 @@ namespace SGCtoys
                 var w = new BinaryWriter(body);
                 w.Write((uint)(4 + 2 + leds * 4)); w.Write((ushort)leds);
                 for (int k = 0; k < leds; k++) w.Write(bgr);
+                Send(i, UPDATELEDS, body.ToArray());
+            }
+
+            // 저장해 둔 LED별 색(0x00BBGGRR 그대로) 다시 보내기
+            public void SetColors(uint i, List<uint> cols)
+            {
+                if (cols == null || cols.Count == 0) return;
+                var body = new MemoryStream();
+                var w = new BinaryWriter(body);
+                w.Write((uint)(4 + 2 + cols.Count * 4)); w.Write((ushort)cols.Count);
+                foreach (var x in cols) w.Write(x);
                 Send(i, UPDATELEDS, body.ToArray());
             }
 

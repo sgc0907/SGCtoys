@@ -1,10 +1,12 @@
 // SGCtoys: 개인용 Windows 도구 모음 (KeyLayer, 볼륨 표시, 이미지 붙여넣기, 화면 캡처, VPN)
 // 빌드: build.cmd (Windows 기본 .NET Framework 4 컴파일러, 추가 설치 불필요)
 using System;
+using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
@@ -49,6 +51,7 @@ namespace SGCtoys
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
                 Settings.Load();
+                new Thread(Startup.Migrate) { IsBackground = true }.Start();
                 var app = new SgcApp(!fromStartup);
                 if (vpnToggle) app.ToggleVpn();
                 if (mixer && Settings.Current.MixerEnabled) app.Mixer.Toggle();
@@ -99,6 +102,7 @@ namespace SGCtoys
             Brightness = new BrightnessModule();
             Taskbar = new TaskbarTweaksModule(VolumeOsd);
             Worker.Enqueue(OpenRgb.EnsureServer); // 조명 제어용 OpenRGB 서버
+            Worker.Enqueue(() => { System.Threading.Thread.Sleep(8000); BrightnessModule.LightLog("startup on", OpenRgb.EnsureOn()); }); // 평소엔 조명 켜 둠
             KeyboardHook.Register(KeyLayer);  // 등록 순서 = 키를 받는 순서
             KeyboardHook.Register(VolumeOsd);
             KeyboardHook.Register(Capture);
@@ -275,48 +279,68 @@ namespace SGCtoys
         }
     }
 
-    // 시작프로그램 폴더 바로가기 방식 (레지스트리 Run은 이 PC에서 건너뛰어지는 경우가 있었음)
+    // 로그온 작업(작업 스케줄러) 방식.
+    // 시작프로그램 폴더·레지스트리 Run은 탐색기가 하나씩 최대 30초씩 기다리며 켜서, 항목이 많은 이 PC에선 로그온 후 몇 분 뒤에야 켜졌음.
+    // 로그온 작업은 그 줄과 상관없이 로그온 즉시 실행된다 (관리자 권한 불필요, 현재 사용자로만).
     static class Startup
     {
+        const string TaskName = "SGCtoys";
+        static bool? cached;
+
         static string LinkPath
         {
             get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup), Program.AppName + ".lnk"); }
         }
 
-        public static bool IsEnabled()
+        static int Schtasks(string args)
         {
-            if (!File.Exists(LinkPath)) return false;
             try
             {
-                object lnk = OpenShortcut(LinkPath);
-                string target = (string)lnk.GetType().InvokeMember("TargetPath", BindingFlags.GetProperty, null, lnk, null);
-                return string.Equals(target, Application.ExecutablePath, StringComparison.OrdinalIgnoreCase);
+                var psi = new ProcessStartInfo("schtasks.exe", args) { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+                using (var p = Process.Start(psi)) { p.StandardOutput.ReadToEnd(); p.StandardError.ReadToEnd(); p.WaitForExit(10000); return p.ExitCode; }
             }
-            catch { return false; }
+            catch { return -1; }
+        }
+
+        public static bool IsEnabled()
+        {
+            if (cached == null) cached = Schtasks("/query /tn \"" + TaskName + "\"") == 0;
+            return cached.Value;
+        }
+
+        // 예전 바로가기로 등록돼 있으면 로그온 작업으로 옮긴다 (실행 중 한 번)
+        public static void Migrate()
+        {
+            if (File.Exists(LinkPath)) Set(true);
         }
 
         public static void Set(bool on)
         {
+            try { if (File.Exists(LinkPath)) File.Delete(LinkPath); } catch { }
+            if (!on) { Schtasks("/delete /f /tn \"" + TaskName + "\""); cached = false; return; }
+            string user = Environment.UserDomainName + "\\" + Environment.UserName;
+            string exe = Application.ExecutablePath;
+            string xml =
+                "<?xml version=\"1.0\" encoding=\"UTF-16\"?>\r\n" +
+                "<Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">" +
+                "<RegistrationInfo><Description>SGCtoys 로그온 시 실행</Description></RegistrationInfo>" +
+                "<Triggers><LogonTrigger><Enabled>true</Enabled><UserId>" + Esc(user) + "</UserId></LogonTrigger></Triggers>" +
+                "<Principals><Principal id=\"Author\"><UserId>" + Esc(user) + "</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>" +
+                "<Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>" +
+                "<ExecutionTimeLimit>PT0S</ExecutionTimeLimit><Priority>4</Priority><StartWhenAvailable>true</StartWhenAvailable></Settings>" +
+                "<Actions Context=\"Author\"><Exec><Command>" + Esc(exe) + "</Command><Arguments>--startup</Arguments><WorkingDirectory>" + Esc(Path.GetDirectoryName(exe)) + "</WorkingDirectory></Exec></Actions>" +
+                "</Task>";
+            string tmp = Path.Combine(Path.GetTempPath(), "SGCtoys_task.xml");
             try
             {
-                if (!on) { if (File.Exists(LinkPath)) File.Delete(LinkPath); return; }
-                object lnk = OpenShortcut(LinkPath);
-                var t = lnk.GetType();
-                var set = BindingFlags.SetProperty;
-                t.InvokeMember("TargetPath", set, null, lnk, new object[] { Application.ExecutablePath });
-                t.InvokeMember("Arguments", set, null, lnk, new object[] { "--startup" });
-                t.InvokeMember("WorkingDirectory", set, null, lnk, new object[] { Path.GetDirectoryName(Application.ExecutablePath) });
-                t.InvokeMember("Description", set, null, lnk, new object[] { Program.AppName });
-                t.InvokeMember("Save", BindingFlags.InvokeMethod, null, lnk, null);
+                File.WriteAllText(tmp, xml, Encoding.Unicode);
+                int rc = Schtasks("/create /f /tn \"" + TaskName + "\" /xml \"" + tmp + "\"");
+                cached = rc == 0;
+                if (rc != 0) MessageBox.Show("시작프로그램 등록 실패 (schtasks " + rc + ")", Program.AppName);
             }
-            catch (Exception ex) { MessageBox.Show("시작프로그램 설정 실패: " + ex.Message, Program.AppName); }
+            finally { try { File.Delete(tmp); } catch { } }
         }
 
-        static object OpenShortcut(string path)
-        {
-            Type t = Type.GetTypeFromProgID("WScript.Shell");
-            object shell = Activator.CreateInstance(t);
-            return t.InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, shell, new object[] { path });
-        }
+        static string Esc(string v) { return System.Security.SecurityElement.Escape(v); }
     }
 }
