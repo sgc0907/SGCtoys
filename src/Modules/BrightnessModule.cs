@@ -17,7 +17,8 @@ namespace SGCtoys
     class DisplayMonitor
     {
         public string Name;
-        public IntPtr Physical;      // DDC/CI 핸들 (없으면 Zero)
+        public IntPtr Physical;      // DDC/CI 핸들 (0도 정상 값! 1번 모니터가 0이었음)
+        public bool HasDdc;          // Physical이 유효한지
         public bool Internal;        // 노트북 화면 (WMI)
         public int Min, Max = 100;
         public int Value;            // 0~100
@@ -51,7 +52,7 @@ namespace SGCtoys
                 if (!GetPhysicalMonitorsFromHMONITOR(hMon, n, arr)) continue;
                 for (int i = 0; i < arr.Length; i++)
                 {
-                    var m = new DisplayMonitor { Name = name + (arr.Length > 1 ? " " + (i + 1) : ""), Physical = arr[i].hPhysicalMonitor };
+                    var m = new DisplayMonitor { Name = name + (arr.Length > 1 ? " " + (i + 1) : ""), Physical = arr[i].hPhysicalMonitor, HasDdc = true };
                     uint type, cur, max;
                     if (GetVCPFeatureAndVCPFeatureReply(m.Physical, 0x10, out type, out cur, out max) && max > 0)
                     {
@@ -80,14 +81,14 @@ namespace SGCtoys
         public static void Release(List<DisplayMonitor> list)
         {
             foreach (var m in list)
-                if (m.Physical != IntPtr.Zero) DestroyPhysicalMonitor(m.Physical);
+                if (m.HasDdc) DestroyPhysicalMonitor(m.Physical);
         }
 
         public static bool Set(DisplayMonitor m, int pct)
         {
             pct = Math.Max(0, Math.Min(100, pct));
             if (m.Internal) return WriteWmi(pct);
-            if (m.Physical == IntPtr.Zero) return false;
+            if (!m.HasDdc) return false;
             // DDC/CI는 모니터가 바쁘면 가끔 실패 → 잠깐 쉬고 몇 번 더 (시험에서 한 대가 첫 시도 실패)
             for (int i = 0; i < 4; i++)
             {
