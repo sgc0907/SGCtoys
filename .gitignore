@@ -9,3 +9,5 @@ tools/*.out.txt
 VolumeOSD.cs
 
 tools/idle-test.out.txt
+MysticLight_SDK_x64.dll
+tools/*.out.txt

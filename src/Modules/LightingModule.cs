@@ -83,11 +83,12 @@ namespace SGCtoys
                         saved.Clear();
                         for (uint i = 0; i < n; i++)
                         {
+                            if (Skip(c, i)) continue;
                             var m = c.ActiveMode(i);
                             saved[c.Name(i)] = new Saved { Mode = m, Colors = c.Colors(i), WasOff = LooksOff(c, i, m) };
                         }
                     }
-                    for (uint i = 0; i < n; i++) { c.Fill(i, 0); c.SetNamedMode(i, "Off"); }
+                    for (uint i = 0; i < n; i++) { if (Skip(c, i)) continue; c.Fill(i, 0); c.SetNamedMode(i, "Off"); }
                     Off = true;
                     return null;
                 }
@@ -105,6 +106,7 @@ namespace SGCtoys
                     uint n = c.Count();
                     for (uint i = 0; i < n; i++)
                     {
+                        if (Skip(c, i)) continue;
                         Saved sv;
                         if (saved.TryGetValue(c.Name(i), out sv) && !sv.WasOff && sv.Mode != null)
                         {
@@ -140,12 +142,20 @@ namespace SGCtoys
                 {
                     uint n = c.Count();
                     for (uint i = 0; i < n; i++)
-                        if (LooksOff(c, i, c.ActiveMode(i))) done.Add(c.Name(i) + " -> " + TurnOnDevice(c, i));
+                        if (!Skip(c, i) && LooksOff(c, i, c.ActiveMode(i))) done.Add(c.Name(i) + " -> " + TurnOnDevice(c, i));
                 }
                 Off = false;
                 return done.Count == 0 ? null : "켬: " + string.Join(", ", done.ToArray());
             }
             catch (Exception e) { return e.Message; }
+        }
+
+        // Mystic Light로 제어하는 그래픽카드는 OpenRGB가 건드리지 않음 (OpenRGB로는 LED가 실제로 안 켜졌음)
+        static bool Skip(Client c, uint i)
+        {
+            if (!MysticGpu.Available) return false;
+            string n = c.Name(i);
+            return n.IndexOf("GeForce", StringComparison.OrdinalIgnoreCase) >= 0 || n.IndexOf("Radeon", StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
         // 평소 켜짐 효과: 장치가 가진 것 중 앞쪽 우선

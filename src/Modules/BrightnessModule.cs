@@ -210,15 +210,18 @@ namespace SGCtoys
 
         static void LightsOffUntilInput()
         {
-            if (!Settings.Current.LightingWithMonitorOff || !OpenRgb.Installed) return;
+            bool rgb = OpenRgb.Installed, gpu = MysticGpu.Available;
+            if (!Settings.Current.LightingWithMonitorOff || (!rgb && !gpu)) return;
             uint offTick = LastInput();
-            Worker.Enqueue(() => LightLog("off", OpenRgb.TurnOff()));
+            if (gpu) Worker.Enqueue(() => LightLog("gpu off request", MysticGpu.Request(false)));
+            if (rgb) Worker.Enqueue(() => LightLog("off", OpenRgb.TurnOff()));
             var w = new System.Windows.Forms.Timer { Interval = 300 };
             w.Tick += delegate
             {
                 if (LastInput() == offTick) return;
                 w.Stop(); w.Dispose();
-                Worker.Enqueue(() => LightLog("restore", OpenRgb.Restore()));
+                if (gpu) Worker.Enqueue(() => LightLog("gpu on request", MysticGpu.Request(true)));
+                if (rgb) Worker.Enqueue(() => LightLog("restore", OpenRgb.Restore()));
             };
             w.Start();
         }

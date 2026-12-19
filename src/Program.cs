@@ -28,6 +28,9 @@ namespace SGCtoys
         [STAThread]
         static void Main(string[] args)
         {
+            // 관리자 작업이 부르는 그래픽카드 조명 켜기/끄기 (따로 떠서 바로 끝남, 트레이 앱과 별개)
+            int gi = Array.IndexOf(args, "--gpu-light");
+            if (gi >= 0 && gi + 1 < args.Length) { Environment.Exit(MysticGpu.Cli(args[gi + 1])); return; }
             bool fromStartup = Array.IndexOf(args, "--startup") >= 0;
             // --vpn-toggle: 실행 중인 SGCtoys의 VPN을 켜고 끈다 (Stream Deck 등에서 호출용)
             bool vpnToggle = Array.IndexOf(args, "--vpn-toggle") >= 0;
