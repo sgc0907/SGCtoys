@@ -85,7 +85,26 @@ namespace SGCtoys
         // 트레이 아이콘: Windows 11 기본 트레이 아이콘처럼 흑백 단색 글리프.
         // 2×2 블록, 오른쪽 위 하나만 45° 돌린 모양. 작업 표시줄이 밝으면 검정, 어두우면 흰색.
         // 켜짐: 채운 블록 / 모두 꺼짐: 테두리만.
-        public static Icon MakeTrayIcon(bool active, int size) { return MakeTrayIcon(active, size, TaskbarIsLight()); }
+        // SGCtoys 트레이 아이콘: 강조색 둥근 사각형에 흰 "S" (사용자 요청으로 원래 디자인 복원). 모두 꺼지면 회색
+        public static Icon MakeTrayIcon(bool active, int size)
+        {
+            const int ss = 4;
+            int big = size * ss;
+            var bmp = new Bitmap(big, big);
+            float inset = big * 0.06f; // 옆 아이콘과 붙어 보이지 않게 약간의 여백
+            using (var g = Graphics.FromImage(bmp))
+            using (var f = new Font("Segoe UI", big * 0.62f, FontStyle.Bold, GraphicsUnit.Pixel))
+            using (var b = new SolidBrush(active ? Accent : Color.FromArgb(120, 120, 120)))
+            using (var path = RoundRect(new RectangleF(inset, inset, big - inset * 2, big - inset * 2), big / 5f))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+                g.FillPath(b, path);
+                var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+                g.DrawString("S", f, Brushes.White, new RectangleF(0, big * 0.04f, big, big), sf);
+            }
+            return IconFrom(Downscale(bmp, size));
+        }
 
         public static Icon MakeTrayIcon(bool active, int size, bool light)
         {
@@ -176,7 +195,7 @@ namespace SGCtoys
             const int ss = 4;
             var bmp = new Bitmap(size * ss, size * ss);
             using (var g = Graphics.FromImage(bmp))
-            using (var f = new Font(IconFontName, size * ss * 1.12f, GraphicsUnit.Pixel))
+            using (var f = new Font(IconFontName, size * ss * 1.0f, GraphicsUnit.Pixel))
             using (var b = new SolidBrush(color))
             {
                 g.TextRenderingHint = TextRenderingHint.AntiAlias;

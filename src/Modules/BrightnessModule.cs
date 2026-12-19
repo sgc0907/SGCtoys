@@ -190,9 +190,29 @@ namespace SGCtoys
         {
             // 클릭한 손이 떨려 바로 켜지지 않도록 잠깐 기다렸다가 끈다
             var t = new System.Windows.Forms.Timer { Interval = 500 };
-            t.Tick += delegate { t.Stop(); t.Dispose(); SendMessageTimeout((IntPtr)0xFFFF, 0x0112 /*WM_SYSCOMMAND*/, (IntPtr)0xF170 /*SC_MONITORPOWER*/, (IntPtr)2, 2, 1000, IntPtr.Zero); };
+            t.Tick += delegate { t.Stop(); t.Dispose(); LightsOffUntilInput(); SendMessageTimeout((IntPtr)0xFFFF, 0x0112 /*WM_SYSCOMMAND*/, (IntPtr)0xF170 /*SC_MONITORPOWER*/, (IntPtr)2, 2, 1000, IntPtr.Zero); };
             t.Start();
         }
+        // 모니터를 끌 때 본체 조명(OpenRGB)도 끄고, 키보드·마우스 입력이 들어오면 되돌린다
+        static void LightsOffUntilInput()
+        {
+            if (!Settings.Current.LightingWithMonitorOff || !OpenRgb.Installed) return;
+            uint offTick = LastInput();
+            Worker.Enqueue(() => OpenRgb.TurnOff());
+            var w = new System.Windows.Forms.Timer { Interval = 300 };
+            w.Tick += delegate
+            {
+                if (LastInput() == offTick) return;
+                w.Stop(); w.Dispose();
+                Worker.Enqueue(() => OpenRgb.Restore());
+            };
+            w.Start();
+        }
+
+        [StructLayout(LayoutKind.Sequential)] struct LASTINPUTINFO { public uint cbSize, dwTime; }
+        [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LASTINPUTINFO i);
+        static uint LastInput() { var i = new LASTINPUTINFO { cbSize = 8 }; GetLastInputInfo(ref i); return i.dwTime; }
+
         [DllImport("user32.dll")] static extern IntPtr SendMessageTimeout(IntPtr h, int msg, IntPtr w, IntPtr l, int flags, int timeout, IntPtr result);
 
         public string Id { get { return "Brightness"; } }

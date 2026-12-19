@@ -21,6 +21,7 @@ namespace SGCtoys
         [DataMember] public bool BrightnessEnabled;
         [DataMember] public bool TaskbarWheelVolume;   // TaskbarTweaks: 작업 표시줄 휠 = 음량
         [DataMember] public bool TaskbarMiddleClose;   // TaskbarTweaks: 가운데 클릭 = 창 닫기
+        [DataMember] public bool LightingWithMonitorOff; // Lighting: 모니터 끄기 때 팬·그래픽카드 조명도 끄기
 
         // ---- 공통 ----
         // 이 프로그램이 앞에 있으면 키 입력을 건드리지 않고 그대로 통과시킨다 (게임 안티치트 대비)
@@ -56,6 +57,7 @@ namespace SGCtoys
             BrightnessEnabled = true;
             TaskbarWheelVolume = true;
             TaskbarMiddleClose = true;
+            LightingWithMonitorOff = true;
             ExcludedProcesses = new List<string> { "EternalReturn.exe" };
             VolumeStep = 2;
             OsdShowMs = 1500;

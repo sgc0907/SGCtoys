@@ -94,6 +94,7 @@ namespace SGCtoys
             Mixer = new MixerModule();
             Brightness = new BrightnessModule();
             Taskbar = new TaskbarTweaksModule(VolumeOsd);
+            Worker.Enqueue(OpenRgb.EnsureServer); // 조명 제어용 OpenRGB 서버
             KeyboardHook.Register(KeyLayer);  // 등록 순서 = 키를 받는 순서
             KeyboardHook.Register(VolumeOsd);
             KeyboardHook.Register(Capture);

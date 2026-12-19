@@ -303,6 +303,8 @@ namespace SGCtoys
                 () => Settings.Current.TaskbarWheelVolume, v => Settings.Current.TaskbarWheelVolume = v));
             page.Controls.Add(ModuleCard("\uE8BB", "TaskbarTweaks: 가운데 클릭 닫기", "실행 중인 앱 버튼을 가운데 클릭하면 창 닫기 (Windhawk taskbar-button-click 대체)",
                 () => Settings.Current.TaskbarMiddleClose, v => Settings.Current.TaskbarMiddleClose = v));
+            page.Controls.Add(ModuleCard("\uE781", "Lighting", "모니터 모두 끄기 때 본체 팬·그래픽카드 조명도 끄고, 입력이 있으면 되돌리기 (OpenRGB 사용)",
+                () => Settings.Current.LightingWithMonitorOff, v => Settings.Current.LightingWithMonitorOff = v));
             page.Controls.Add(ModuleCard("\uE706", "Brightness", "트레이에 해 아이콘을 두고, 누르면 모니터별 밝기 조절 (Twinkle Tray 대체, DDC/CI)",
                 () => Settings.Current.BrightnessEnabled, v => Settings.Current.BrightnessEnabled = v));
             page.Controls.Add(ModuleCard("\uE722", "SnapClip", "F1을 누르고 영역을 끌거나 창을 클릭하면 클립보드로 복사 (Snipaste 대체)",
