@@ -352,6 +352,10 @@ namespace SGCtoys
 
             mode.SelectedIndexChanged += delegate { UpdateMode(); };
             UpdateMode();
+
+            // 콤보 상자가 만들어질 때 목록에서 앞부분만 같은 항목("Claude" → "claude.exe")을 멋대로 고르므로, 뜬 뒤 원래 값으로 되돌림
+            string origValue = h.MatchValue;
+            Shown += delegate { matchValue.SelectedIndex = -1; matchValue.Text = origValue; };
         }
 
         void UpdateMode()
