@@ -46,6 +46,45 @@ namespace SGCtoys
             ready.WaitOne();
         }
 
+        // 훅이 살아 있는지 감시: Windows의 마지막 입력 시각(GetLastInputInfo)이 우리 훅이 본 마지막 이벤트보다 뒤면
+        // 그 입력이 우리 훅을 거치지 않은 것 = 훅이 떼인 것 → 등록된 다시 걸기를 실행. 0.025초마다 확인(가벼움).
+        static readonly System.Collections.Generic.List<Action> reattach = new System.Collections.Generic.List<Action>();
+        static uint lastSeen = (uint)Environment.TickCount;
+        static int missed;
+        public static int Reattached;
+        public static void Seen(uint time) { lastSeen = time; }
+        delegate IntPtr MouseProc(int n, IntPtr w, IntPtr l);
+        static MouseProc watchProc; static IntPtr watch;
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr SetWindowsHookEx(int id, MouseProc fn, IntPtr hMod, uint tid);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool UnhookWindowsHookEx(IntPtr h);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr CallNextHookEx(IntPtr h, int n, IntPtr w, IntPtr l);
+        public static void OnDead(Action a)
+        {
+            Invoke(() =>
+            {
+                reattach.Add(a);
+                if (reattach.Count > 1) return;
+                // 마우스 입력도 "봤다"고 기록하는 감시용 마우스 훅 (작업 표시줄 기능을 꺼도 감시가 맞도록)
+                watchProc = (n, w, l) => { if (n >= 0) Seen((uint)System.Runtime.InteropServices.Marshal.ReadInt32(l, 16)); return CallNextHookEx(IntPtr.Zero, n, w, l); };
+                watch = SetWindowsHookEx(14 /*WH_MOUSE_LL*/, watchProc, Native.GetModuleHandle(null), 0);
+                reattach.Add(() => { var f = SetWindowsHookEx(14, watchProc, Native.GetModuleHandle(null), 0); if (f != IntPtr.Zero) { var o = watch; watch = f; UnhookWindowsHookEx(o); } });
+                var t = new System.Windows.Forms.Timer { Interval = 25 };
+                t.Tick += delegate
+                {
+                    var li = new LASTINPUTINFO { cbSize = 8 };
+                    if (!GetLastInputInfo(ref li)) return;
+                    if ((int)(li.dwTime - lastSeen) > 0) missed++; else missed = 0;
+                    if (missed < 2) return; // 콜백이 막 도는 중일 수 있어 두 번 연속일 때만
+                    missed = 0; lastSeen = li.dwTime; Reattached++;
+                    foreach (var r in reattach) { try { r(); } catch { } }
+                    SgcApp.StartLog("hooks reattached (missed input)");
+                };
+                t.Start();
+            });
+        }
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)] struct LASTINPUTINFO { public uint cbSize, dwTime; }
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LASTINPUTINFO i);
+
         // 훅 스레드에서 주기적으로 실행
         public static void Every(int ms, Action a)
         {
@@ -77,12 +116,13 @@ namespace SGCtoys
         {
             proc = Callback;
             HookThread.Invoke(() => { hook = Native.SetWindowsHookEx(13 /*WH_KEYBOARD_LL*/, proc, Native.GetModuleHandle(null), 0); });
-            HookThread.Every(20000, Reattach);
+            HookThread.OnDead(Reattach);
             return hook != IntPtr.Zero;
         }
 
         // Windows는 훅 콜백이 제한 시간(LowLevelHooksTimeout)을 넘기면 알리지 않고 훅을 떼어 버린다 (부팅 직후 부하가 클 때 자주).
-        // 떼였는지 알 방법이 없으므로 주기적으로 새로 걸고 예전 것을 푼다 → F1·KeyLayer가 어느 순간 죽은 채로 남지 않음.
+        // 떼였는지는 HookThread가 감시한다: Windows에 입력이 들어왔는데 우리 훅이 못 봤으면 0.05초 안에 다시 건다.
+        // 새 훅과 예전 훅이 아주 잠깐 같이 걸려 같은 키가 두 번 올 수 있어, Callback에서 같은 이벤트는 처음 결과를 그대로 돌려준다.
         static void Reattach()
         {
             if (hook == IntPtr.Zero) return;
@@ -90,6 +130,13 @@ namespace SGCtoys
             if (fresh == IntPtr.Zero) return;
             var old = hook; hook = fresh;
             Native.UnhookWindowsHookEx(old);
+        }
+
+        // 시험용: Windows가 훅을 떼어 낸 상황을 흉내 (핸들 값은 남겨 둠 → 감시가 알아채고 다시 거는지)
+        public static void SimulateDrop()
+        {
+            SgcApp.StartLog("test: keyboard hook dropped");
+            HookThread.Invoke(() => Native.UnhookWindowsHookEx(hook));
         }
 
         public static void Uninstall()
@@ -117,9 +164,22 @@ namespace SGCtoys
         {
             if (nCode < 0) return Native.CallNextHookEx(hook, nCode, wParam, lParam);
             var k = (Native.KBDLLHOOKSTRUCT)Marshal.PtrToStructure(lParam, typeof(Native.KBDLLHOOKSTRUCT));
+            HookThread.Seen(k.time);
             if (k.dwExtraInfo == Out.Marker) return Native.CallNextHookEx(hook, nCode, wParam, lParam);
 
             int msg = wParam.ToInt32();
+            // 같은 이벤트가 두 훅으로 두 번 오면(다시 걸기 순간) 처음 결과를 그대로
+            if (k.time == lastTime && k.vkCode == lastVk && k.flags == lastFlags && msg == lastMsg)
+                return lastSwallowed ? (IntPtr)1 : Native.CallNextHookEx(IntPtr.Zero, nCode, wParam, lParam);
+            lastTime = k.time; lastVk = k.vkCode; lastFlags = k.flags; lastMsg = msg;
+            lastSwallowed = Decide(k, msg);
+            return lastSwallowed ? (IntPtr)1 : Native.CallNextHookEx(IntPtr.Zero, nCode, wParam, lParam);
+        }
+
+        static uint lastTime, lastVk, lastFlags; static int lastMsg; static bool lastSwallowed;
+
+        static bool Decide(Native.KBDLLHOOKSTRUCT k, int msg)
+        {
             bool up = msg == 0x0101 || msg == 0x0105; // WM_KEYUP, WM_SYSKEYUP
             int vk = (int)k.vkCode;
             bool excluded = IsExcludedForeground();
@@ -130,9 +190,9 @@ namespace SGCtoys
                 bool handled;
                 try { handled = m.OnKey(vk, up, excluded); }
                 catch { handled = false; }
-                if (handled) return (IntPtr)1;
+                if (handled) return true;
             }
-            return Native.CallNextHookEx(hook, nCode, wParam, lParam);
+            return false;
         }
     }
 }

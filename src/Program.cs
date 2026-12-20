@@ -21,6 +21,7 @@ namespace SGCtoys
         public static readonly uint BrightnessMsg = RegisterWindowMessage("SGCtoys_Brightness");
         public static readonly uint MixerToggleMsg = RegisterWindowMessage("SGCtoys_MixerToggle");
         public static readonly uint MonitorsOffMsg = RegisterWindowMessage("SGCtoys_MonitorsOff");
+        public static readonly uint TestUnhookMsg = RegisterWindowMessage("SGCtoys_TestUnhook"); // 시험용: 훅이 떼였을 때 되살아나는지
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern uint RegisterWindowMessage(string s);
         [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
@@ -36,7 +37,8 @@ namespace SGCtoys
             bool vpnToggle = Array.IndexOf(args, "--vpn-toggle") >= 0;
             bool mixer = Array.IndexOf(args, "--mixer") >= 0; // AppMixer 창 열기/닫기
             bool bright = Array.IndexOf(args, "--brightness") >= 0;
-            bool monOff = Array.IndexOf(args, "--monitors-off") >= 0; // 모니터 모두 끄기 (+조명), Stream Deck·시험용
+            bool monOff = Array.IndexOf(args, "--monitors-off") >= 0;
+            if (Array.IndexOf(args, "--test-unhook") >= 0) { PostMessage((IntPtr)0xFFFF, TestUnhookMsg, IntPtr.Zero, IntPtr.Zero); return; } // 모니터 모두 끄기 (+조명), Stream Deck·시험용
             bool created;
             using (var mutex = new Mutex(true, @"Local\SGCtoys_SingleInstance", out created))
             {
@@ -310,6 +312,7 @@ namespace SGCtoys
                 }
                 if (m.Msg == (int)Program.ShowDashboardMsg) { app.ShowDashboard(); return; }
                 if (m.Msg == (int)Program.MonitorsOffMsg) { BrightnessModule.TurnOffDisplays(); return; }
+                if (m.Msg == (int)Program.TestUnhookMsg) { KeyboardHook.SimulateDrop(); return; }
                 if (m.Msg == (int)Program.BrightnessMsg) { if (Settings.Current.BrightnessEnabled) app.Brightness.Toggle(); return; }
                 if (m.Msg == (int)Program.MixerToggleMsg) { if (Settings.Current.MixerEnabled) app.Mixer.Toggle(); return; }
                 if (m.Msg == (int)Program.VpnToggleMsg) { if (Settings.Current.VpnEnabled) app.ToggleVpn(); return; }

@@ -235,18 +235,26 @@ namespace SGCtoys
         public static IAudioEndpointVolume Endpoint()
         {
             // 기본 장치는 바뀔 수 있으니 매번 새로 가져온다.
+            // 다 쓴 COM 객체는 바로 해제 (AppMixer 아이콘이 1초마다 불러 핸들이 계속 늘던 문제)
             var en = (IMMDeviceEnumerator)new MMDeviceEnumeratorCom();
-            IMMDevice dev;
-            Marshal.ThrowExceptionForHR(en.GetDefaultAudioEndpoint(0 /*eRender*/, 0 /*eConsole*/, out dev));
-            Guid iid = typeof(IAudioEndpointVolume).GUID;
-            object o;
-            Marshal.ThrowExceptionForHR(dev.Activate(ref iid, 23 /*CLSCTX_ALL*/, IntPtr.Zero, out o));
-            return (IAudioEndpointVolume)o;
+            IMMDevice dev = null;
+            try
+            {
+                Marshal.ThrowExceptionForHR(en.GetDefaultAudioEndpoint(0 /*eRender*/, 0 /*eConsole*/, out dev));
+                Guid iid = typeof(IAudioEndpointVolume).GUID;
+                object o;
+                Marshal.ThrowExceptionForHR(dev.Activate(ref iid, 23 /*CLSCTX_ALL*/, IntPtr.Zero, out o));
+                return (IAudioEndpointVolume)o;
+            }
+            finally { if (dev != null) Marshal.ReleaseComObject(dev); Marshal.ReleaseComObject(en); }
         }
+
+        public static void Release(object com) { try { if (com != null) Marshal.ReleaseComObject(com); } catch { } }
 
         public static void Change(int delta, out int volume, out bool muted)
         {
             var ep = Endpoint();
+            try {
             float cur;
             ep.GetMasterVolumeLevelScalar(out cur);
             int v = (int)Math.Round(cur * 100);
@@ -261,14 +269,13 @@ namespace SGCtoys
             }
             ep.GetMute(out muted);
             volume = v;
+            } finally { Release(ep); }
         }
 
         public static void ToggleMute(out int volume, out bool muted)
         {
             var ep = Endpoint();
-            bool m;
-            ep.GetMute(out m);
-            ep.SetMute(!m, IntPtr.Zero);
+            try { bool m; ep.GetMute(out m); ep.SetMute(!m, IntPtr.Zero); } finally { Release(ep); }
             Change(0, out volume, out muted);
         }
     }

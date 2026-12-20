@@ -32,7 +32,7 @@ namespace SGCtoys
             {
                 proc = Callback;
                 HookThread.Invoke(() => { hook = SetWindowsHookEx(WH_MOUSE_LL, proc, Native.GetModuleHandle(null), 0); }); // 전용 훅 스레드
-                if (!timerStarted) { timerStarted = true; HookThread.Every(20000, Reattach); } // 떼인 훅 되살리기 (KeyboardHook과 같은 이유)
+                if (!timerStarted) { timerStarted = true; HookThread.OnDead(Reattach); } // 떼인 훅 0.05초 안에 되살리기 (KeyboardHook과 같은 이유)
             }
             else if (hook != IntPtr.Zero) { var h = hook; hook = IntPtr.Zero; HookThread.Invoke(() => UnhookWindowsHookEx(h)); }
         }
@@ -47,7 +47,24 @@ namespace SGCtoys
             UnhookWindowsHookEx(old);
         }
 
+        uint lastTime, lastData; int lastMsg, lastX, lastY; bool lastSwallowed;
+
+        // 다시 걸기 순간 두 훅으로 같은 이벤트가 두 번 오면 처음 결과를 그대로 (휠이 두 칸 가지 않게)
         IntPtr Callback(int nCode, IntPtr wParam, IntPtr lParam)
+        {
+            if (nCode < 0) return CallNextHookEx(IntPtr.Zero, nCode, wParam, lParam);
+            var e = (MSLLHOOKSTRUCT)Marshal.PtrToStructure(lParam, typeof(MSLLHOOKSTRUCT));
+            HookThread.Seen(e.time);
+            int em = wParam.ToInt32();
+            if (e.time == lastTime && em == lastMsg && e.pt.X == lastX && e.pt.Y == lastY && e.mouseData == lastData)
+                return lastSwallowed ? (IntPtr)1 : CallNextHookEx(IntPtr.Zero, nCode, wParam, lParam);
+            lastTime = e.time; lastMsg = em; lastX = e.pt.X; lastY = e.pt.Y; lastData = e.mouseData;
+            var r = Handle(nCode, wParam, lParam);
+            lastSwallowed = r == (IntPtr)1;
+            return r;
+        }
+
+        IntPtr Handle(int nCode, IntPtr wParam, IntPtr lParam)
         {
             if (nCode >= 0)
             {

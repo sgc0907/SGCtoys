@@ -71,7 +71,7 @@ namespace SGCtoys
             {
                 var ep = Audio.Endpoint();
                 float v; bool m;
-                ep.GetMasterVolumeLevelScalar(out v); ep.GetMute(out m);
+                try { ep.GetMasterVolumeLevelScalar(out v); ep.GetMute(out m); } finally { Audio.Release(ep); }
                 int vol = (int)Math.Round(v * 100);
                 glyph = m ? "\uE74F" : vol == 0 ? "\uE992" : vol < 34 ? "\uE993" : vol < 67 ? "\uE994" : "\uE995";
                 tray.Text = "AppMixer - 음량 " + (m ? "음소거" : vol + "%");
@@ -213,7 +213,7 @@ namespace SGCtoys
             try
             {
                 if (r.App != null) return r.App.Volume;
-                float v; Audio.Endpoint().GetMasterVolumeLevelScalar(out v); return v;
+                var ep = Audio.Endpoint(); try { float v; ep.GetMasterVolumeLevelScalar(out v); return v; } finally { Audio.Release(ep); }
             }
             catch { return 0; }
         }
@@ -223,7 +223,7 @@ namespace SGCtoys
             try
             {
                 if (r.App != null) return r.App.Muted;
-                bool m; Audio.Endpoint().GetMute(out m); return m;
+                var ep = Audio.Endpoint(); try { bool m; ep.GetMute(out m); return m; } finally { Audio.Release(ep); }
             }
             catch { return false; }
         }
@@ -234,7 +234,7 @@ namespace SGCtoys
             try
             {
                 if (r.App != null) { r.App.Volume = v; if (r.App.Muted && v > 0) r.App.Muted = false; }
-                else { var ep = Audio.Endpoint(); ep.SetMasterVolumeLevelScalar(v, IntPtr.Zero); }
+                else { var ep = Audio.Endpoint(); try { ep.SetMasterVolumeLevelScalar(v, IntPtr.Zero); } finally { Audio.Release(ep); } }
             }
             catch { }
             Invalidate();
@@ -245,7 +245,7 @@ namespace SGCtoys
             try
             {
                 if (r.App != null) r.App.Muted = !r.App.Muted;
-                else { var ep = Audio.Endpoint(); bool m; ep.GetMute(out m); ep.SetMute(!m, IntPtr.Zero); }
+                else { var ep = Audio.Endpoint(); try { bool m; ep.GetMute(out m); ep.SetMute(!m, IntPtr.Zero); } finally { Audio.Release(ep); } }
             }
             catch { }
             Invalidate();
