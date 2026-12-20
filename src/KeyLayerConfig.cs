@@ -97,7 +97,7 @@ namespace SGCtoys
             string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             return new List<AppHotkey>
             {
-                new AppHotkey("1", "Chrome", E, "chrome.exe", "chrome.exe", "", AppHotkey.ModeAllWindows),
+                new AppHotkey("1", "Chrome", E, "chrome.exe", "chrome.exe", "--profile-directory=Default", AppHotkey.ModeAllWindows), // 프로필을 안 정하면 마지막에 쓴 프로필(학교 계정)로 열림
                 new AppHotkey("2", "Sublime Text", E, "sublime_text.exe", @"C:\Program Files\Sublime Text\sublime_text.exe"),
                 new AppHotkey("3", "카카오톡", E, "KakaoTalk.exe", @"C:\Program Files (x86)\Kakao\KakaoTalk\KakaoTalk.exe", "", AppHotkey.ModeAllWindows),
                 new AppHotkey("4", "Spotify", E, "Spotify.exe", @"%APPDATA%\Spotify\Spotify.exe"),
