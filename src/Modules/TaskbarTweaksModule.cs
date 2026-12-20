@@ -31,9 +31,20 @@ namespace SGCtoys
             if (on)
             {
                 proc = Callback;
-                hook = SetWindowsHookEx(WH_MOUSE_LL, proc, Native.GetModuleHandle(null), 0);
+                HookThread.Invoke(() => { hook = SetWindowsHookEx(WH_MOUSE_LL, proc, Native.GetModuleHandle(null), 0); }); // 전용 훅 스레드
+                if (!timerStarted) { timerStarted = true; HookThread.Every(20000, Reattach); } // 떼인 훅 되살리기 (KeyboardHook과 같은 이유)
             }
-            else if (hook != IntPtr.Zero) { UnhookWindowsHookEx(hook); hook = IntPtr.Zero; }
+            else if (hook != IntPtr.Zero) { var h = hook; hook = IntPtr.Zero; HookThread.Invoke(() => UnhookWindowsHookEx(h)); }
+        }
+
+        bool timerStarted;
+        void Reattach()
+        {
+            if (hook == IntPtr.Zero) return;
+            var fresh = SetWindowsHookEx(WH_MOUSE_LL, proc, Native.GetModuleHandle(null), 0);
+            if (fresh == IntPtr.Zero) return;
+            var old = hook; hook = fresh;
+            UnhookWindowsHookEx(old);
         }
 
         IntPtr Callback(int nCode, IntPtr wParam, IntPtr lParam)
