@@ -198,7 +198,7 @@ namespace SGCtoys
         {
             // 클릭한 손이 떨려 바로 켜지지 않도록 잠깐 기다렸다가 끈다
             var t = new System.Windows.Forms.Timer { Interval = 500 };
-            t.Tick += delegate { t.Stop(); t.Dispose(); LightsOffUntilInput(); SendMessageTimeout((IntPtr)0xFFFF, 0x0112 /*WM_SYSCOMMAND*/, (IntPtr)0xF170 /*SC_MONITORPOWER*/, (IntPtr)2, 2, 1000, IntPtr.Zero); };
+            t.Tick += delegate { t.Stop(); t.Dispose(); LightsOff(); SendMessageTimeout((IntPtr)0xFFFF, 0x0112 /*WM_SYSCOMMAND*/, (IntPtr)0xF170 /*SC_MONITORPOWER*/, (IntPtr)2, 2, 1000, IntPtr.Zero); };
             t.Start();
         }
         // 모니터를 끌 때 본체 조명(OpenRGB)도 끄고, 키보드·마우스 입력이 들어오면 되돌린다
@@ -208,22 +208,33 @@ namespace SGCtoys
             try { System.IO.File.AppendAllText(System.IO.Path.Combine(Settings.Dir, "lighting.log"), DateTime.Now.ToString("MM-dd HH:mm:ss ") + what + " " + (err ?? "ok") + Environment.NewLine); } catch { }
         }
 
-        static void LightsOffUntilInput()
+        // 모니터 화면 상태에 따라 조명을 끄고 켠다 — "모니터 끄면 같이 꺼지도록".
+        // SGCtoys 버튼뿐 아니라 Windows 화면 끄기(전원 설정 시간), 다른 프로그램이 끈 경우도 모두 Windows의 화면 상태 알림(GUID_CONSOLE_DISPLAY_STATE)으로 받는다.
+        static bool lightsOff;
+
+        // state: 0 = 꺼짐, 1 = 켜짐, 2 = 어두워짐(무시)
+        public static void OnDisplayState(int state)
+        {
+            LightLog("display state " + state, null);
+            if (state == 0) LightsOff();
+            else if (state == 1) LightsOn();
+        }
+
+        static void LightsOff()
         {
             bool rgb = OpenRgb.Installed, gpu = MysticGpu.Available;
-            if (!Settings.Current.LightingWithMonitorOff || (!rgb && !gpu)) return;
-            uint offTick = LastInput();
+            if (lightsOff || !Settings.Current.LightingWithMonitorOff || (!rgb && !gpu)) return;
+            lightsOff = true;
             if (gpu) Worker.Enqueue(() => LightLog("gpu off request", MysticGpu.Request(false)));
             if (rgb) Worker.Enqueue(() => LightLog("off", OpenRgb.TurnOff()));
-            var w = new System.Windows.Forms.Timer { Interval = 300 };
-            w.Tick += delegate
-            {
-                if (LastInput() == offTick) return;
-                w.Stop(); w.Dispose();
-                if (gpu) Worker.Enqueue(() => LightLog("gpu on request", MysticGpu.Request(true)));
-                if (rgb) Worker.Enqueue(() => LightLog("restore", OpenRgb.Restore()));
-            };
-            w.Start();
+        }
+
+        static void LightsOn()
+        {
+            if (!lightsOff) return;
+            lightsOff = false;
+            if (MysticGpu.Available) Worker.Enqueue(() => LightLog("gpu on request", MysticGpu.Request(true)));
+            if (OpenRgb.Installed) Worker.Enqueue(() => LightLog("restore", OpenRgb.Restore()));
         }
 
         [StructLayout(LayoutKind.Sequential)] struct LASTINPUTINFO { public uint cbSize, dwTime; }

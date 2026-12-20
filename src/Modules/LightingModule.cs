@@ -47,7 +47,7 @@ namespace SGCtoys
                 using (var c = Connect())
                 {
                     uint n = c.Count();
-                    for (uint i = 0; i < n; i++) c.Fill(i, rgb);
+                    for (uint i = 0; i < n; i++) if (!Skip(c, i)) c.Fill(i, rgb);
                 }
                 return null;
             }

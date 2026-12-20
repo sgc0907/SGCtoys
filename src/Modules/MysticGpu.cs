@@ -41,7 +41,16 @@ namespace SGCtoys
                 for (int k = 0; k < 10 && rc != 0; k++) { rc = MLAPI_Initialize(); if (rc != 0) System.Threading.Thread.Sleep(1000); }
                 if (rc != 0) { log("init " + rc); return 1; }
                 IntPtr tp, cp;
-                if ((rc = MLAPI_GetDeviceInfo(out tp, out cp)) != 0) { log("devinfo " + rc); return 1; }
+                // 부팅 직후엔 Mystic Light 서비스가 늦게 준비돼 시간 초과(-2)가 남 → 100초까지 다시 시도 (작업 제한 2분 안)
+                var until = DateTime.Now.AddSeconds(100);
+                while (true)
+                {
+                    rc = MLAPI_GetDeviceInfo(out tp, out cp);
+                    if (rc == 0 || DateTime.Now > until) break;
+                    System.Threading.Thread.Sleep(5000);
+                    MLAPI_Initialize();
+                }
+                if (rc != 0) { log("devinfo " + rc); return 1; }
                 string[] types = Sa(tp), counts = Sa(cp);
                 for (int d = 0; d < types.Length; d++)
                 {

@@ -125,7 +125,7 @@ namespace SGCtoys
             Brightness = new BrightnessModule();
             Taskbar = new TaskbarTweaksModule(VolumeOsd);
             Worker.Enqueue(OpenRgb.EnsureServer); // 조명 제어용 OpenRGB 서버
-            Worker.Enqueue(() => { System.Threading.Thread.Sleep(8000); BrightnessModule.LightLog("startup on", OpenRgb.EnsureOn()); if (MysticGpu.Available) BrightnessModule.LightLog("startup gpu on request", MysticGpu.Request(true)); }); // 평소엔 조명 켜 둠 (그래픽카드: 흰색 Breathing)
+            Worker.Enqueue(() => { System.Threading.Thread.Sleep(8000); if (MysticGpu.Available) BrightnessModule.LightLog("startup gpu on request", MysticGpu.Request(true)); }); // 평소엔 그래픽카드 조명 켜 둠 (흰색 Breathing). 메인보드·팬 조명은 켜지 않음 (사용자: "팬 다시 꺼")
             KeyboardHook.Register(KeyLayer);  // 등록 순서 = 키를 받는 순서
             KeyboardHook.Register(VolumeOsd);
             KeyboardHook.Register(Capture);
@@ -291,9 +291,25 @@ namespace SGCtoys
         class MessageWindow : NativeWindow
         {
             readonly SgcApp app;
-            public MessageWindow(SgcApp app) { this.app = app; CreateHandle(new CreateParams { Caption = "SGCtoys.Message" }); }
+            public MessageWindow(SgcApp app)
+            {
+                this.app = app;
+                CreateHandle(new CreateParams { Caption = "SGCtoys.Message" });
+                var g = DisplayStateGuid;
+                RegisterPowerSettingNotification(Handle, ref g, 0 /*DEVICE_NOTIFY_WINDOW_HANDLE*/); // 화면 꺼짐/켜짐 알림
+            }
+
+            static Guid DisplayStateGuid = new Guid("6FE69556-704A-47A0-8F24-C28D936FDA47"); // GUID_CONSOLE_DISPLAY_STATE
+            [DllImport("user32.dll")] static extern IntPtr RegisterPowerSettingNotification(IntPtr h, ref Guid g, int flags);
+
             protected override void WndProc(ref Message m)
             {
+                if (m.Msg == 0x0218 /*WM_POWERBROADCAST*/ && (int)m.WParam == 0x8013 /*PBT_POWERSETTINGCHANGE*/)
+                {   // POWERBROADCAST_SETTING { GUID, DWORD DataLength, DWORD Data }
+                    var g = (Guid)Marshal.PtrToStructure(m.LParam, typeof(Guid));
+                    if (g == DisplayStateGuid) BrightnessModule.OnDisplayState(Marshal.ReadInt32(m.LParam, 20));
+                    m.Result = (IntPtr)1; return;
+                }
                 if (m.Msg == (int)Program.ShowDashboardMsg) { app.ShowDashboard(); return; }
                 if (m.Msg == (int)Program.MonitorsOffMsg) { BrightnessModule.TurnOffDisplays(); return; }
                 if (m.Msg == (int)Program.BrightnessMsg) { if (Settings.Current.BrightnessEnabled) app.Brightness.Toggle(); return; }
