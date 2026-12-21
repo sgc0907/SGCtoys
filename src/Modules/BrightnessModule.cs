@@ -249,6 +249,9 @@ namespace SGCtoys
 
         NotifyIcon tray;
         BrightnessFlyout flyout;
+        static BrightnessModule current;
+        public BrightnessModule() { current = this; }
+        public static void TestToggle() { if (current != null) current.Toggle(); }
         DateTime lastHidden;
         bool lastLight;
 
@@ -287,11 +290,18 @@ namespace SGCtoys
 
         public void Toggle()
         {
+            SgcApp.StartLog("brightness click (flyout " + (flyout == null ? "none" : flyout.Visible ? "visible" : "hidden") + ")");
             if ((DateTime.Now - lastHidden).TotalMilliseconds < 300) return;
             if (flyout != null && flyout.Visible) { flyout.Close(); return; }
-            flyout = new BrightnessFlyout();
-            flyout.FormClosed += delegate { lastHidden = DateTime.Now; flyout = null; };
-            flyout.ShowFlyout();
+            try
+            {
+                flyout = new BrightnessFlyout();
+                var f = flyout;
+                f.FormClosed += delegate { lastHidden = DateTime.Now; if (flyout == f) flyout = null; SgcApp.StartLog("brightness flyout closed"); };
+                f.ShowFlyout();
+                SgcApp.StartLog("brightness flyout shown " + f.Bounds + " visible=" + f.Visible);
+            }
+            catch (Exception ex) { SgcApp.StartLog("brightness flyout FAILED " + ex.GetType().Name + ": " + ex.Message); flyout = null; }
         }
     }
 
@@ -325,7 +335,7 @@ namespace SGCtoys
             TopMost = true;
             KeyPreview = true;
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true);
-            tick.Tick += delegate { if (ClickedOutside()) Close(); };
+            tick.Tick += delegate { if (ClickedOutside()) { SgcApp.StartLog("brightness close: clicked outside"); Close(); } };
         }
 
         protected override CreateParams CreateParams
@@ -345,6 +355,7 @@ namespace SGCtoys
             int round = 2; Native.DwmSetWindowAttribute(Handle, 33, ref round, 4);
             int border = ColorTranslator.ToWin32(theme.Border); Native.DwmSetWindowAttribute(Handle, 34, ref border, 4);
             Layout2();
+            shownAt = DateTime.Now;
             Show();
             Win.Activate(Handle);
             tick.Start();
@@ -356,6 +367,7 @@ namespace SGCtoys
         void Worker()
         {
             var list = Monitors.Load();
+            SgcApp.StartLog("brightness monitors loaded: " + list.Count);
             if (closing) { Monitors.Release(list); return; }
             BeginInvoke((Action)(() =>
             {
@@ -378,7 +390,21 @@ namespace SGCtoys
         }
 
         protected override void OnFormClosed(FormClosedEventArgs e) { closing = true; wake.Set(); tick.Stop(); base.OnFormClosed(e); }
-        protected override void OnDeactivate(EventArgs e) { base.OnDeactivate(e); Close(); }
+        // 트레이 아이콘을 누른 직후엔 Windows가 포커스를 작업 표시줄로 되돌려 창이 바로 꺼지는 일이 있다 → 처음 0.8초는 닫지 말고 다시 앞으로
+        protected override void OnDeactivate(EventArgs e)
+        {
+            base.OnDeactivate(e);
+            string fg = Win.ProcessName(Native.GetForegroundWindow());
+            if ((DateTime.Now - shownAt).TotalMilliseconds < 800 && fg.Equals("explorer.exe", StringComparison.OrdinalIgnoreCase))
+            {
+                SgcApp.StartLog("brightness deactivated by shell right after show -> reactivate");
+                BeginInvoke((Action)(() => { if (!IsDisposed) Win.Activate(Handle); }));
+                return;
+            }
+            SgcApp.StartLog("brightness close: deactivated, foreground=" + fg);
+            Close();
+        }
+        DateTime shownAt;
         protected override void OnKeyDown(KeyEventArgs e) { if (e.KeyCode == Keys.Escape) Close(); base.OnKeyDown(e); }
 
         bool ClickedOutside()
