@@ -7,4 +7,6 @@ Start-Sleep -Milliseconds 800
 cmd /c (Join-Path $root 'build.cmd')
 if ($LASTEXITCODE -ne 0) { "BUILD FAILED"; return }
 Start-Process (Join-Path $root 'SGCtoys.exe') -ArgumentList $Arg
+# 새 exe를 미리 기계어로 (관리자 작업이 exe 변경을 보고 ngen 실행, UAC 없음)
+schtasks /run /tn SGCtoys_GpuOn | Out-Null
 "restarted"
