@@ -27,25 +27,12 @@ namespace SGCtoys
 
         public void SetEnabled(bool on) { Enabled = on; }
 
-        bool f2Down;
-
         public bool OnKey(int vk, bool up, bool excluded)
         {
             // 캡처 중에는 Esc로 취소 (오버레이에 포커스가 없어도 동작하도록 훅에서 처리)
             if (vk == VK_ESCAPE && overlay != null)
             {
                 if (!up) ui.BeginInvoke((Action)(() => { if (overlay != null) overlay.Cancel(); }));
-                return true;
-            }
-            // F2 → 즐겨찾기 OTP 코드 복사 (사용자 요청 12/19). 즐겨찾기가 없거나 제외 프로그램이면 F2를 그대로 넘김
-            if (vk == 0x71)
-            {
-                if (up) { bool was2 = f2Down; f2Down = false; return was2; }
-                if (excluded || Out.Down(VK.LCONTROL) || Out.Down(VK.RCONTROL) || Out.Down(VK.LMENU) || Out.Down(VK.RMENU)
-                    || Out.Down(VK.LSHIFT) || Out.Down(VK.RSHIFT) || Out.Down(VK.LWIN) || Out.Down(VK.RWIN)
-                    || !SgcApp.Instance.OtpTray.HasFavorite) return false;
-                if (!f2Down) ui.BeginInvoke((Action)(() => SgcApp.Instance.OtpTray.CopyFavorite()));
-                f2Down = true;
                 return true;
             }
             if (vk != VK_F1) return false;

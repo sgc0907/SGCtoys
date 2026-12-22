@@ -86,6 +86,7 @@ namespace SGCtoys
         public readonly BrightnessModule Brightness;
         public readonly TaskbarTweaksModule Taskbar;
         public readonly OtpTray OtpTray = new OtpTray();
+        public readonly OtpHotkeyModule OtpHotkey;
         // 시작 단계 시간 기록 (%APPDATA%\SGCtoys\startup.log) — 부팅 직후 늦게 뜨는지 확인용
         public static readonly System.Diagnostics.Stopwatch Since = System.Diagnostics.Stopwatch.StartNew();
         public static void StartLog(string what)
@@ -131,6 +132,8 @@ namespace SGCtoys
             KeyboardHook.Register(KeyLayer);  // 등록 순서 = 키를 받는 순서
             KeyboardHook.Register(VolumeOsd);
             KeyboardHook.Register(Capture);
+            OtpHotkey = new OtpHotkeyModule(() => OtpTray.HasFavorite, () => RunOnUi(OtpTray.CopyFavorite));
+            KeyboardHook.Register(OtpHotkey);
             bool hooked = KeyboardHook.Install();
             StartLog("keyboard hook " + (hooked ? "ok" : "FAILED"));
             if (!hooked)
@@ -205,6 +208,8 @@ namespace SGCtoys
             Taskbar.SetEnabled(s.TaskbarWheelVolume || s.TaskbarMiddleClose);
             OtpTray.Refresh();
             OtpTray.WatchEnteExports();
+            OtpHotkey.Reload(s.OtpHotkey);
+            OtpHotkey.SetEnabled(true);
             if (s.BrightnessEnabled) Brightness.UpdateIcon();
             vpnItem.Visible = vpnSep.Visible = s.VpnEnabled;
             KeyboardHook.InvalidateExclusion();

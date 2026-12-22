@@ -136,6 +136,27 @@ namespace SGCtoys
 
             page.Controls.Add(new Card().Add(Row("찾기", null, search)).Add(lv).Add(bar).Add(note));
 
+            // 즐겨찾기 코드 복사 단축키
+            var hotBox = new ShortcutCaptureBox { Width = 150, Font = BodyFont };
+            var hotNote = new Label { AutoSize = true, Font = SmallFont, ForeColor = Ui.SubText, Margin = new Padding(12, 0, 0, 6) };
+            Action showHot = () => { hotBox.Text = Settings.Current.OtpHotkey.Length == 0 ? "꺼짐" : Settings.Current.OtpHotkey; };
+            Action<string> setHot = v =>
+            {
+                string err = v.Length == 0 ? null : OtpHotkeyModule.Check(v);
+                if (err != null) { hotNote.Text = v + ": " + err; return; }
+                Settings.Current.OtpHotkey = v;
+                Settings.Save();
+                showHot();
+                hotNote.Text = v.Length == 0 ? "단축키를 껐어요. 트레이 자물쇠를 누르면 복사돼요." : v + " 키로 바꿨어요.";
+            };
+            hotBox.Captured += setHot;
+            showHot();
+            page.Controls.Add(Section("단축키"));
+            page.Controls.Add(new Card()
+                .Add(Row("즐겨찾기 코드 복사", "칸을 누르고 쓰고 싶은 키를 누르세요. 바로 저장돼요.", hotBox))
+                .Add(ButtonBar("기본값(F3)", (Action)(() => setHot("F3")), "단축키 끄기", (Action)(() => setHot(""))))
+                .Add(hotNote));
+
             page.Controls.Add(Section("알아 둘 점"));
             page.Controls.Add(new Card()
                 .Add(Row("가져오기", "Ente Auth → 설정 → 데이터 → 코드 내보내기 → \"일반 텍스트\"로 저장한 파일을 고르세요. 가져온 뒤 그 파일은 꼭 지우세요(비밀키가 그대로 들어 있어요).", null))

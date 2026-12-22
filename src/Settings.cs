@@ -38,6 +38,9 @@ namespace SGCtoys
         [DataMember] public List<LayerBinding> CapsLayer;
         [DataMember] public List<AppHotkey> AppHotkeys;
 
+        // ---- OTPVault ----
+        [DataMember] public string OtpHotkey;         // 즐겨찾기 코드 복사 단축키 (예: "F3", "Ctrl+Shift+O"), 빈 문자열 = 끔
+
         // ---- 이미지 붙여넣기 ----
         [DataMember] public string PasteFilePrefix;
 
@@ -65,6 +68,7 @@ namespace SGCtoys
             VolumeFollowsExclusion = true;
             VolumeShowOnAnyChange = true;
             PasteFilePrefix = "Snip_";
+            OtpHotkey = "F3";
             CapsLayer = KeyLayerDefaults.Layer();
             AppHotkeys = KeyLayerDefaults.Apps();
         }
@@ -98,6 +102,7 @@ namespace SGCtoys
             OsdShowMs = Math.Max(300, Math.Min(10000, OsdShowMs));
             if (string.IsNullOrEmpty(OsdPosition)) OsdPosition = "BottomRight";
             if (PasteFilePrefix == null) PasteFilePrefix = "";
+            if (OtpHotkey == null) OtpHotkey = "";
             if (CapsLayer == null) CapsLayer = KeyLayerDefaults.Layer();
             if (AppHotkeys == null) AppHotkeys = KeyLayerDefaults.Apps();
             CapsLayer.RemoveAll(b => b == null);

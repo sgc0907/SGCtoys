@@ -185,6 +185,32 @@ namespace SGCtoys
         }
     }
 
+    // Ctrl/Alt/Shift를 함께 누른 단축키 하나를 입력하는 칸. 누르면 Captured("Ctrl+F3")로 알린다
+    class ShortcutCaptureBox : TextBox
+    {
+        public event Action<string> Captured;
+
+        public ShortcutCaptureBox()
+        {
+            ReadOnly = true;
+            BackColor = SystemColors.Window;
+            Cursor = Cursors.Hand;
+        }
+
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            int vk = (int)(keyData & Keys.KeyCode);
+            if (KeyNames.IsModifier(vk) || KeyNames.Name(vk) == null) return true;
+            var mods = new List<int>();
+            if ((keyData & Keys.Control) != 0) mods.Add(VK.LCONTROL);
+            if ((keyData & Keys.Alt) != 0) mods.Add(VK.LMENU);
+            if ((keyData & Keys.Shift) != 0) mods.Add(VK.LSHIFT);
+            var h = Captured;
+            if (h != null) h(ShortcutStep.Format(mods, vk));
+            return true;
+        }
+    }
+
     abstract class EditDialog : Form
     {
         protected readonly TableLayoutPanel grid;
