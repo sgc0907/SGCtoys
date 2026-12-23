@@ -22,6 +22,7 @@ namespace SGCtoys
         public static readonly uint MixerToggleMsg = RegisterWindowMessage("SGCtoys_MixerToggle");
         public static readonly uint MonitorsOffMsg = RegisterWindowMessage("SGCtoys_MonitorsOff");
         public static readonly uint TestBrightnessMsg = RegisterWindowMessage("SGCtoys_TestBrightness");
+        public static readonly uint ExitMsg = RegisterWindowMessage("SGCtoys_Exit");
         public static readonly uint TestUnhookMsg = RegisterWindowMessage("SGCtoys_TestUnhook"); // 시험용: 훅이 떼였을 때 되살아나는지
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern uint RegisterWindowMessage(string s);
@@ -41,6 +42,7 @@ namespace SGCtoys
             bool monOff = Array.IndexOf(args, "--monitors-off") >= 0;
             if (Array.IndexOf(args, "--test-brightness") >= 0) { PostMessage((IntPtr)0xFFFF, TestBrightnessMsg, IntPtr.Zero, IntPtr.Zero); return; }
             if (Array.IndexOf(args, "--test-unhook") >= 0) { PostMessage((IntPtr)0xFFFF, TestUnhookMsg, IntPtr.Zero, IntPtr.Zero); return; } // 모니터 모두 끄기 (+조명), Stream Deck·시험용
+            if (Array.IndexOf(args, "--exit") >= 0) { PostMessage((IntPtr)0xFFFF, ExitMsg, IntPtr.Zero, IntPtr.Zero); return; } // 트레이 "종료"와 같음
             bool created;
             using (var mutex = new Mutex(true, @"Local\SGCtoys_SingleInstance", out created))
             {
@@ -54,6 +56,11 @@ namespace SGCtoys
                     else if (!fromStartup) PostMessage((IntPtr)0xFFFF, ShowDashboardMsg, IntPtr.Zero, IntPtr.Zero);
                     return;
                 }
+                // 1분마다 도는 되살리기 작업이 켠 경우: 사용자가 이번 로그온에서 직접 종료했으면 켜지 않는다
+                if (fromStartup && Startup.UserExited()) return;
+                Startup.ClearUserExit();
+                AppDomain.CurrentDomain.UnhandledException += (s, e) => SgcApp.StartLog("CRASH " + e.ExceptionObject);
+                Application.ThreadException += (s, e) => SgcApp.StartLog("ui error " + e.Exception); // 창 하나의 오류로 전체가 죽거나 오류 창이 뜨지 않게
                 NativeImage.StartProfile();
                 if (vpnToggle || mixer || bright) fromStartup = true; // 처음 실행이면 대시보드 없이 켜고 바로 연결
                 // 부팅 직후 다른 시작 프로그램들과 경쟁해도 먼저 돌도록 높은 우선순위
@@ -68,6 +75,7 @@ namespace SGCtoys
                 if (vpnToggle) app.ToggleVpn();
                 if (mixer && Settings.Current.MixerEnabled) app.Mixer.Toggle();
                 Application.Run(app);
+                SgcApp.StartLog("exit");
                 GC.KeepAlive(mutex);
             }
         }
@@ -156,7 +164,7 @@ namespace SGCtoys
                 vpnItem, vpnSep,
                 keyLayerItem, volumeItem, pasteItem, captureItem, new ToolStripSeparator(),
                 startupItem,
-                new ToolStripMenuItem("종료", null, delegate { ExitThread(); }),
+                new ToolStripMenuItem("종료", null, delegate { UserExit(); }),
             });
 
             tray = new NotifyIcon { Icon = iconOn, Text = Program.AppName, ContextMenuStrip = menu, Visible = true };
@@ -276,6 +284,8 @@ namespace SGCtoys
             Win.Activate(dashboard.Handle);
         }
 
+        void UserExit() { Startup.MarkUserExit(); StartLog("user exit"); ExitThread(); }
+
         protected override void ExitThreadCore()
         {
             KeyboardHook.Uninstall();
@@ -322,6 +332,7 @@ namespace SGCtoys
                 if (m.Msg == (int)Program.ShowDashboardMsg) { app.ShowDashboard(); return; }
                 if (m.Msg == (int)Program.MonitorsOffMsg) { BrightnessModule.TurnOffDisplays(); return; }
                 if (m.Msg == (int)Program.TestBrightnessMsg) { BrightnessModule.TestToggle(); return; }
+                if (m.Msg == (int)Program.ExitMsg) { app.UserExit(); return; }
                 if (m.Msg == (int)Program.TestUnhookMsg) { KeyboardHook.SimulateDrop(); return; }
                 if (m.Msg == (int)Program.BrightnessMsg) { if (Settings.Current.BrightnessEnabled) app.Brightness.Toggle(); return; }
                 if (m.Msg == (int)Program.MixerToggleMsg) { if (Settings.Current.MixerEnabled) app.Mixer.Toggle(); return; }
@@ -354,6 +365,38 @@ namespace SGCtoys
             catch { return -1; }
         }
 
+        static bool HasRevive()
+        {
+            try
+            {
+                var psi = new ProcessStartInfo("schtasks.exe", "/query /tn \"" + TaskName + "\" /xml") { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true };
+                using (var p = Process.Start(psi)) { string o = p.StandardOutput.ReadToEnd(); p.WaitForExit(10000); return p.ExitCode != 0 || o.IndexOf("PT1M") >= 0; }
+            }
+            catch { return true; }
+        }
+
+        // 트레이 "종료"로 직접 끈 표시: 이번 로그온 동안만 유효 (다시 로그온·재부팅하면 켜짐)
+        static string ExitFlag { get { return Path.Combine(Settings.Dir, "user-exit.flag"); } }
+        public static void MarkUserExit() { try { File.WriteAllText(ExitFlag, LogonId()); } catch { } }
+        public static void ClearUserExit() { try { File.Delete(ExitFlag); } catch { } }
+        public static bool UserExited()
+        {
+            try
+            {
+                if (!File.Exists(ExitFlag)) return false;
+                var boot = DateTime.Now.AddSeconds(-(double)Stopwatch.GetTimestamp() / Stopwatch.Frequency);
+                return File.GetLastWriteTime(ExitFlag) > boot && File.ReadAllText(ExitFlag) == LogonId();
+            }
+            catch { return false; }
+        }
+        [DllImport("advapi32.dll")] static extern bool GetTokenInformation(IntPtr token, int cls, byte[] buf, int len, out int ret);
+        static string LogonId()
+        {
+            var b = new byte[56]; int n;
+            using (var id = System.Security.Principal.WindowsIdentity.GetCurrent())
+                return GetTokenInformation(id.Token, 10 /*TokenStatistics*/, b, b.Length, out n) ? BitConverter.ToInt64(b, 8).ToString("x") : "?";
+        }
+
         public static bool IsEnabled()
         {
             if (cached == null) cached = Schtasks("/query /tn \"" + TaskName + "\"") == 0;
@@ -363,7 +406,9 @@ namespace SGCtoys
         // 예전 바로가기로 등록돼 있으면 로그온 작업으로 옮긴다 (실행 중 한 번)
         public static void Migrate()
         {
-            if (File.Exists(LinkPath)) Set(true);
+            if (File.Exists(LinkPath)) { Set(true); return; }
+            // 되살리기 트리거가 없던 예전 작업은 새 내용으로 바꾼다 (작업이 없으면 사용자가 끈 것 → 그대로 둠)
+            if (IsEnabled() && !HasRevive()) Set(true);
         }
 
         public static void Set(bool on)
@@ -376,7 +421,9 @@ namespace SGCtoys
                 "<?xml version=\"1.0\" encoding=\"UTF-16\"?>\r\n" +
                 "<Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">" +
                 "<RegistrationInfo><Description>SGCtoys 로그온 시 실행</Description></RegistrationInfo>" +
-                "<Triggers><LogonTrigger><Enabled>true</Enabled><UserId>" + Esc(user) + "</UserId></LogonTrigger></Triggers>" +
+                "<Triggers><LogonTrigger><Enabled>true</Enabled><UserId>" + Esc(user) + "</UserId></LogonTrigger>" +
+                // 되살리기: 1분마다 확인해 꺼져 있으면 다시 켠다 (켜져 있으면 IgnoreNew라 아무 일도 안 함)
+                "<TimeTrigger><Repetition><Interval>PT1M</Interval></Repetition><StartBoundary>2026-01-01T00:00:00</StartBoundary><Enabled>true</Enabled></TimeTrigger></Triggers>" +
                 "<Principals><Principal id=\"Author\"><UserId>" + Esc(user) + "</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>" +
                 "<Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>" +
                 "<ExecutionTimeLimit>PT0S</ExecutionTimeLimit><Priority>4</Priority><StartWhenAvailable>true</StartWhenAvailable></Settings>" +

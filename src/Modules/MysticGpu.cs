@@ -56,8 +56,10 @@ namespace SGCtoys
                 {
                     if (types[d].IndexOf("VGA", StringComparison.OrdinalIgnoreCase) < 0) continue;
                     int n; int.TryParse(counts[d], out n);
-                    for (int i = 0; i < n; i++)
+                    // SDK가 가끔 -101로 실패함(12/23 화면을 껐는데 조명이 남음) → 성공할 때까지 1초 간격으로 다시
+                    for (int i = 0; i < n; i++) for (int t = 0; t < 10; t++)
                     {
+                        if (t > 0) System.Threading.Thread.Sleep(1000);
                         if (cmd == "off")
                         {   // "Off" 효과는 성공(0)을 돌려주지만 LED가 안 꺼짐(사용자 확인) → 정지 효과 + 검정색으로 끔
                             rc = MLAPI_SetLedStyle(types[d], i, "NoAnimation");
@@ -67,11 +69,13 @@ namespace SGCtoys
                         else
                         {   // 평소(기본값): 흰색 Breathing — 사용자 지정
                             rc = MLAPI_SetLedStyle(types[d], i, "Breathing");
-                            MLAPI_SetLedColor(types[d], i, 255, 255, 255);
+                            int rc2 = MLAPI_SetLedColor(types[d], i, 255, 255, 255);
+                            if (rc == 0) rc = rc2;
                         }
                         IntPtr now; int cr, cg, cb;
                         MLAPI_GetLedStyle(types[d], i, out now); MLAPI_GetLedColor(types[d], i, out cr, out cg, out cb);
                         log(types[d] + "[" + i + "] -> " + rc + " (now " + (now == IntPtr.Zero ? "?" : Marshal.PtrToStringBSTR(now)) + " " + cr + "," + cg + "," + cb + ")");
+                        if (rc == 0) break;
                     }
                 }
                 return 0;
