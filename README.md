@@ -6,7 +6,6 @@
 
 1. 아래 두 파일을 **같은 폴더**에 받아요.
    - [SGCtoys-Setup.exe](https://github.com/sgc0907/SGCtoys/releases/latest/download/SGCtoys-Setup.exe)
-   - [SGCtoys-settings.json](https://github.com/sgc0907/SGCtoys/releases/latest/download/SGCtoys-settings.json) (내 설정)
 2. `SGCtoys-Setup.exe`를 실행하고 **설치**를 눌러요. 관리자 권한은 필요 없어요.
 3. Windows가 경고하면 **추가 정보 → 실행**을 눌러요. 서명이 없는 파일이라 그래요.
 
