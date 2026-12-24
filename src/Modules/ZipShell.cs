@@ -157,10 +157,10 @@ namespace SGCtoys
                 if (op == "open") { Application.Run(new ZipWindow(path)); return 0; }
                 var paths = Gather(op, path);
                 if (paths == null) return 0; // 먼저 뜬 프로세스가 대신 처리
-                if (op.StartsWith("lang-")) return ZipTasks.Extract(paths, "smart", null, null, op.Substring(5), 600) ? 0 : 1;
+                if (op.StartsWith("lang-")) return ZipTasks.Extract(paths, "smart", null, null, op.Substring(5)) ? 0 : 1;
                 switch (op)
                 {
-                    case "dbl": return ZipTasks.Extract(paths, "smart", null, null, null, 600) ? 0 : 1; // 더블클릭: 진행 창을 보여 주며 바로 풀기
+                    case "dbl": return ZipTasks.Extract(paths, "smart", null, null) ? 0 : 1; // 더블클릭: 바로 풀기
                     case "smart": case "here": case "sub": return ZipTasks.Extract(paths, op, null, null) ? 0 : 1;
                     case "to":
                         string dir = ZipTasks.PickFolder(null, LongFile.Parent(paths[0]));

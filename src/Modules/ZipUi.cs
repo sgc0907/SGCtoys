@@ -14,7 +14,7 @@ namespace SGCtoys
     static class ZipTasks
     {
         // mode: smart(내용이 하나면 여기, 여럿이면 새 폴더), here, sub. dir가 null이면 압축 파일이 있는 폴더. pick: 고른 항목만(null = 전부)
-        public static bool Extract(IList<string> files, string mode, string dir, string password, string charset = null, int show = 0)
+        public static bool Extract(IList<string> files, string mode, string dir, string password, string charset = null)
         {
             // 분할 압축의 조각을 여러 개 골랐으면 한 번만
             var once = new List<string>(); foreach (var f in files) { string v = f; try { v = ZipVolumes.First(f); } catch (ZipError) { } if (!once.Contains(v)) once.Add(v); }
@@ -29,7 +29,7 @@ namespace SGCtoys
                     LongFile.CreateDirs(dst);
                     ZipEngine.Extract(f, e => Join(dst, e.Path), job);
                 }
-            }, show);
+            }, 800, "다 풀었어요"); // 금방 끝나도 진행 창이 눈에 보이게
         }
 
         public static bool Compress(IList<string> items, string output, string format, int level, string password)
@@ -77,18 +77,18 @@ namespace SGCtoys
     class ZipProgress : Form
     {
         readonly Label title, file; readonly ProgressBar bar; readonly ZipJob job = new ZipJob();
-        string curFile = ""; double cur; Exception error; ZipConflict? all; bool finished;
+        string curFile = ""; double cur; Exception error; ZipConflict? all; bool finished; volatile Stopwatch seen; // seen: 창이 뜬 뒤 지난 시간
 
         public void Title(string t) { try { BeginInvoke((Action)(() => title.Text = t)); } catch { } }
 
         // 끝까지 됐으면 true. 작업은 뒤에서 돌고, 0.3초 안에 끝나면 창을 보이지 않는다
-        // show: 최소 이만큼(ms)은 창을 보여 준다 (0 = 금방 끝나면 안 보임)
-        public static bool Run(IWin32Window owner, string what, Action<ZipJob, ZipProgress> work, int show = 0)
+        // show: 창을 항상 띄우고 최소 이만큼(ms) 보여 준다 (0 = 금방 끝나면 안 보임), done: 끝났을 때 보일 글
+        public static bool Run(IWin32Window owner, string what, Action<ZipJob, ZipProgress> work, int show = 0, string done = "")
         {
             using (var f = new ZipProgress(what, owner != null))
             {
                 var h = f.Handle;
-                var t = new Thread(() => { try { var w = Stopwatch.StartNew(); work(f.job, f); f.cur = 1; if (show > w.ElapsedMilliseconds) Thread.Sleep(show - (int)w.ElapsedMilliseconds); } catch (Exception e) { f.error = e; } f.finished = true; try { f.BeginInvoke((Action)f.Close); } catch { } }) { IsBackground = true };
+                var t = new Thread(() => { try { work(f.job, f); if (show > 0) { f.curFile = done; f.cur = 1; while (f.seen == null) Thread.Sleep(10); int left = Math.Max(350, show - (int)f.seen.ElapsedMilliseconds); Thread.Sleep(left); } } catch (Exception e) { f.error = e; } f.finished = true; try { f.BeginInvoke((Action)f.Close); } catch { } }) { IsBackground = true };
                 t.SetApartmentState(ApartmentState.STA); t.Start();
                 if (!t.Join(show > 0 ? 0 : 300) || !f.finished) f.ShowDialog(owner);
                 t.Join();
@@ -119,14 +119,14 @@ namespace SGCtoys
             job.AskPassword = (f, wrong) => Ask(() => ZipPassword.Ask(this, Path.GetFileName(f), wrong));
             job.AskConflict = p => { if (all == null) { ZipConflict r = ZipConflict.Skip; bool every = false; Ask<object>(() => { r = ZipConflictDialog.Ask(this, p, out every, job); return null; }); if (!every) return r; all = r; } return all.Value; };
             var t = new System.Windows.Forms.Timer { Interval = 60 };
-            t.Tick += delegate { if (job.Cancel) return; bar.Value = (int)(Math.Max(0, Math.Min(1, cur)) * 1000); file.Text = curFile; };
+            t.Tick += delegate { if (job.Cancel) return; int v = (int)(Math.Max(0, Math.Min(1, cur)) * 1000); if (v != bar.Value) { if (v == 1000) { bar.Maximum = 1001; bar.Value = 1001; bar.Value = 1000; bar.Maximum = 1000; } else bar.Value = v; } /* 내려가는 값은 애니메이션 없이 바로 그려져서 끝까지 찬 막대가 보인다 */ file.Text = curFile; };
             t.Start(); Disposed += delegate { t.Dispose(); };
             FormClosing += (s, e) => { if (!finished) { e.Cancel = true; job.Cancel = true; } };
         }
 
         // 작업 스레드에서 화면에 묻기. 창이 아직 안 떴으면 뜰 때까지 기다렸다가
         T Ask<T>(Func<T> f) { while (!Visible) Thread.Sleep(20); return (T)Invoke(f); }
-        protected override void OnShown(EventArgs e) { base.OnShown(e); if (finished) Close(); else if (Owner == null) Activate(); }
+        protected override void OnShown(EventArgs e) { base.OnShown(e); seen = Stopwatch.StartNew(); if (finished) Close(); else if (Owner == null) Activate(); }
     }
 
     class ZipPassword : Form
