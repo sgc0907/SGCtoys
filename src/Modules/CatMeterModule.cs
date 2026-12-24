@@ -70,7 +70,7 @@ namespace SGCtoys
             using (var g = Graphics.FromImage(big)) using (var b = new SolidBrush(c)) using (var leg = Round(c, 3.7f)) using (var tail = Round(c, 3.3f)) using (var hole = new SolidBrush(Color.Transparent))
             {
                 g.SmoothingMode = SmoothingMode.AntiAlias; g.ScaleTransform(size * ss / 32f, size * ss / 32f);
-                double a = 2 * Math.PI * frame / Frames; float e = (float)Math.Cos(a), up = (float)Math.Sin(a); // e: 1 = 쭉 뻗음, -1 = 모음
+                double a = -2 * Math.PI * frame / Frames; /* 발은 앞으로 보낼 때 들고, 땅에 닿은 동안 뒤로 민다 (부호를 바꾸면 뒤로 뛰는 것처럼 보인다) */ float e = (float)Math.Cos(a), up = (float)Math.Sin(a); // e: 1 = 쭉 뻗음, -1 = 모음
                 float y = -1.1f * Math.Max(0, e) + 0.5f, sx = e * 0.7f; // 뻗을 때 공중에 살짝 뜬다
                 float e2 = (float)Math.Cos(a - 0.9), up2 = (float)Math.Sin(a - 0.9);
                 Leg(g, leg, 17.4f + sx, 23 + y, 3.4f * e, Math.Max(0, up), 1); Leg(g, leg, 6.6f - sx, 23 + y, -3.2f * e, Math.Max(0, -up), -1);
