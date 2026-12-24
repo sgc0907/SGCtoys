@@ -54,6 +54,7 @@ namespace SGCtoys
             tick.Tick += delegate { if (!open) return; if (u.Stay || Inside()) { if (closeAt < DateTime.UtcNow.AddSeconds(1.5)) closeAt = DateTime.UtcNow.AddSeconds(1.5); } else if (DateTime.UtcNow > closeAt) { Close2(); return; } if (!spin.Enabled || u.Turn.X == 0) Redraw(); };
         }
         public bool On { get { return on || waiting; } } public bool Up { get { return waiting || (on && open); } } bool Moving { get { return !kx.Still || !ky.Still || !shift.Still || !swap.Still; } }
+        public bool Has(Point p) { return new RectangleF(home.X, home.Bottom - H, W, H).Contains(p) || home.Contains(p); } // 다 커졌을 때의 자리
         bool Inside() { var p = Now1(); p.Offset(Left, Top); return p.Contains(Cursor.Position); }
 
         // 작은 판(pane)과 그 안의 곡 정보(at) 자리에서 큰 판을 셈한다. 독 아이콘까지 가릴 만큼 좁으면 false

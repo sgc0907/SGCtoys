@@ -65,7 +65,7 @@ namespace SGCtoys
                 reattach.Add(a);
                 if (reattach.Count > 1) return;
                 // 마우스 입력도 "봤다"고 기록하는 감시용 마우스 훅 (작업 표시줄 기능을 꺼도 감시가 맞도록)
-                watchProc = (n, w, l) => { if (n >= 0) Seen((uint)System.Runtime.InteropServices.Marshal.ReadInt32(l, 16)); return CallNextHookEx(IntPtr.Zero, n, w, l); };
+                watchProc = (n, w, l) => { if (n >= 0) { Seen((uint)System.Runtime.InteropServices.Marshal.ReadInt32(l, 16)); int m = w.ToInt32(); if (m == 0x201 || m == 0x204 || m == 0x207) SongMouse.Clicked(System.Runtime.InteropServices.Marshal.ReadInt32(l), System.Runtime.InteropServices.Marshal.ReadInt32(l, 4)); } return CallNextHookEx(IntPtr.Zero, n, w, l); };
                 watch = SetWindowsHookEx(14 /*WH_MOUSE_LL*/, watchProc, Native.GetModuleHandle(null), 0);
                 reattach.Add(() => { var f = SetWindowsHookEx(14, watchProc, Native.GetModuleHandle(null), 0); if (f != IntPtr.Zero) { var o = watch; watch = f; UnhookWindowsHookEx(o); } });
                 var t = new System.Windows.Forms.Timer { Interval = 25 };

@@ -28,6 +28,7 @@ namespace SGCtoys
             var t = new Thread(() => { Application.ThreadException += (x, e) => SgcApp.StartLog("song ui error " + e.Exception); /* 스레드마다 따로 달아야 오류 창이 뜨지 않는다 */ try { using (var u = new SongUi()) { ui = u; if (Enabled) Application.Run(u.Context); } } catch (Exception e) { SgcApp.StartLog("song ui: " + e); } }) { IsBackground = true, Name = "SongDeck ui" };
             t.SetApartmentState(ApartmentState.STA); t.Start();
         }
+        public void Clicked(Point p) { var u = ui; if (u != null && u.Big) u.Post(() => u.Clicked(p)); }
         public void Mouse(int what) { var u = ui; if (u != null) u.Post(() => u.Remote(what)); } // SongMouse가 부른다
         // 보기만 하고 삼키지 않는다
         public bool OnKey(int vk, bool up, bool excluded)
@@ -90,7 +91,7 @@ namespace SGCtoys
         }
         void Redraw() { if (widget != null) widget.Render(); flyout.Fresh(); bloom.Fresh(); }
         // 독 옆에 곡 정보가 있으면 그 판이 커지고, 없으면 화면 위쪽에 창을 띄운다
-        bool Big { get { return flyout.Up || bloom.Up; } } void CloseBig() { later = 0; flyout.Close2(); bloom.Close2(); }
+        public bool Big { get { return flyout.Up || bloom.Up; } } void CloseBig() { later = 0; flyout.Close2(); bloom.Close2(); }
         void OpenBig(int ms)
         {
             if (bloom.On) { bloom.Open(ms); return; } var dock = SgcApp.Instance == null ? null : SgcApp.Instance.Dock; if (!up && !opening && dock != null && dock.Enabled) { opening = true; try { Relayout(); } finally { opening = false; } }
@@ -106,6 +107,8 @@ namespace SGCtoys
         }
 
         public void KeyShow(bool volume) { if (Now != null && (!volume || Now.Playing) && Free()) OpenBig(3000); }
+        public void Clicked(Point p) { if (!Big || Stay || bloom.Up && bloom.Has(p) || flyout.Up && flyout.Has(p)) return; var w = WindowFromPoint(p); if (widget != null && w == widget.Handle || bars != null && w == bars.Handle) return; /*작은 판을 누른 것은 그 판이 여닫는다*/ dismissed = true; CloseBig(); }
+        [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point p);
         public void ToggleFlyout() { if (Big) { dismissed = true; CloseBig(); } else if (Now != null) { dismissed = false; OpenBig(3000); } }
         // 전체 화면(게임·영상·발표)일 때와 FluentFlyout이 켜져 있을 때는 스스로 뜨지 않는다
         bool Free() { return !Other() && !FullScreen(); }
@@ -342,6 +345,7 @@ namespace SGCtoys
             this.u = u; Text = "SongFlyout"; y.Set(1); touch = new Pressing(this, Fresh); move = new Motion(this, Step1);
             tick.Tick += delegate { var n = Now1(); if (u.Stay || new RectangleF(n.X + Left, n.Y + Top, n.Width, n.Height).Contains(Cursor.Position)) { if (closeAt < DateTime.UtcNow.AddSeconds(1.5)) closeAt = DateTime.UtcNow.AddSeconds(1.5); } else if (DateTime.UtcNow > closeAt) { Close2(); return; } Fresh(); };
         }
+        public bool Has(Point p) { return new Rectangle(Left + S(Side), Top + S(Gap), size.Width, size.Height).Contains(p); }
         public bool Up { get { return Visible && y.T == 0; } } // 떠 있는지. 빠지는 중이면 아니다
         public void Fresh() { stale = true; if (Visible) Redraw(); }
         const float Hop1 = 2.9f, Fall = 32; public void Close2() { tick.Stop(); seeking = false; hot = -1; if (!Up) return; y.V = Math.Min(y.V, -Hop1); y.T = 2; move.Go(); }
