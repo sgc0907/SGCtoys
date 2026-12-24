@@ -81,6 +81,7 @@ namespace SGCtoys
                 }
                 catch (OperationCanceledException) { status = "멈췄어요."; }
                 catch (InvalidDataException e) { lock (gate) { latest = null; file = null; } status = e.Message + ". 다시 확인해 주세요."; SgcApp.StartLog("update: " + e.Message); } // 릴리즈가 막 바뀌었을 수 있으니 버전부터 다시 읽게
+                catch (WebException e) { status = "받지 못했어요. 인터넷 연결을 살펴보고 다시 눌러 주세요."; SgcApp.StartLog("update: " + e.Message); }
                 catch (Exception e) { status = "업데이트하지 못했어요. " + e.Message; SgcApp.StartLog("update: " + e.Message); }
                 busy = false;
             }) { IsBackground = true, Name = "update" }.Start();

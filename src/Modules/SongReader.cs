@@ -68,7 +68,7 @@ namespace SGCtoys
 
         void Run()
         {
-            GlobalSystemMediaTransportControlsSessionManager m = null; GlobalSystemMediaTransportControlsSession cur = null; int fails = 0;
+            GlobalSystemMediaTransportControlsSessionManager m = null; GlobalSystemMediaTransportControlsSession cur = null; int fails = 0; string shown = null; bool shownPlaying = false; DateTime goneAt = DateTime.MinValue;
             TypedEventHandler<GlobalSystemMediaTransportControlsSession, MediaPropertiesChangedEventArgs> onProps = delegate { wake.Set(); };
             TypedEventHandler<GlobalSystemMediaTransportControlsSession, PlaybackInfoChangedEventArgs> onPlay = delegate { wake.Set(); };
             while (!stop)
@@ -77,19 +77,26 @@ namespace SGCtoys
                 {
                     if (m == null) { m = Get(GlobalSystemMediaTransportControlsSessionManager.RequestAsync()); m.CurrentSessionChanged += delegate { wake.Set(); }; m.SessionsChanged += delegate { wake.Set(); }; }
                     if (Settings.Current.SongPauseOthers) PauseOthers(m); else playing = null; if (ask) Ask(m);
-                    var s = Pick(m);
+                    var s = Pick(m, shown);
+                    // 유튜브에서 다른 영상으로 넘어가면 브라우저의 재생 정보가 잠깐 사라진다. 그 틈에 멈춰 둔 다른 앱이 끼어들지 않게 보던 곡을 조금 더 둔다
+                    if (shownPlaying && !ask && (s == null || (s.SourceAppUserModelId != shown && !Playing(s))))
+                    {
+                        if (goneAt == DateTime.MinValue) goneAt = DateTime.UtcNow;
+                        if ((DateTime.UtcNow - goneAt).TotalSeconds < (s == null ? 2 : 5)) { lock (todo) todo.Clear(); fails = 0; if (!stop) wake.WaitOne(250); continue; }
+                    }
+                    goneAt = DateTime.MinValue;
                     if (!ReferenceEquals(s, cur))
                     {
                         if (cur != null) try { cur.MediaPropertiesChanged -= onProps; cur.PlaybackInfoChanged -= onPlay; } catch { }
                         cur = s; if (s != null) { s.MediaPropertiesChanged += onProps; s.PlaybackInfoChanged += onPlay; }
                     }
                     for (; ; ) { Action<GlobalSystemMediaTransportControlsSession> a; lock (todo) { if (todo.Count == 0) break; a = todo.Dequeue(); } if (s != null) a(s); }
-                    if (s == null) { artKey = null; changed(null); } else { var x = Read(s); if (x != null) changed(x); }
+                    if (s == null) { artKey = null; shown = null; shownPlaying = false; changed(null); } else { var x = Read(s); if (x != null) { shown = x.App; shownPlaying = x.Playing; changed(x); } }
                     fails = 0;
                 }
                 catch (Exception e)
                 {   // 앱이 막 꺼지는 중이면 흔히 난다. 계속되면 처음부터 다시 연결
-                    if (fails++ == 3) { SgcApp.StartLog("song: " + e.Message); m = null; cur = null; changed(null); }
+                    if (fails++ == 3) { SgcApp.StartLog("song: " + e.Message); m = null; cur = null; shown = null; shownPlaying = false; changed(null); }
                 }
                 wake.WaitOne(ask && fails == 0 ? 400 : fails > 0 ? Math.Min(30000, 400 * fails)   : Settings.Current.SongPauseOthers ? 1000 : 5000); // 알림이 빠지는 앱이 있어 5초마다 한 번은 다시 본다
                 if (!stop) Thread.Sleep(60); // 곡이 바뀔 때 알림이 여러 번 몰려 온다
@@ -104,10 +111,11 @@ namespace SGCtoys
             foreach (var x in c.SongFilterApps.Split(',')) if (x.Trim().Length > 0 && (app ?? "").IndexOf(x.Trim(), StringComparison.OrdinalIgnoreCase) >= 0) return c.SongFilterOnly;
             return !c.SongFilterOnly;
         }
-        static GlobalSystemMediaTransportControlsSession Pick(GlobalSystemMediaTransportControlsSessionManager m)
+        static GlobalSystemMediaTransportControlsSession Pick(GlobalSystemMediaTransportControlsSessionManager m, string shown)
         {
-            var s = m.GetCurrentSession(); if (s == null || Allowed(s.SourceAppUserModelId)) return s; GlobalSystemMediaTransportControlsSession any = null;
-            foreach (var x in m.GetSessions()) if (Allowed(x.SourceAppUserModelId)) { if (Playing(x)) return x; if (any == null) any = x; } return any;
+            // Windows가 고른 앱이 멈춰 있으면 재생 중인 앱, 그다음 방금까지 보여 주던 앱 차례로 고른다
+            var s = m.GetCurrentSession(); bool ok = s != null && Allowed(s.SourceAppUserModelId); if (ok && Playing(s)) return s; GlobalSystemMediaTransportControlsSession any = null, same = null;
+            foreach (var x in m.GetSessions()) if (Allowed(x.SourceAppUserModelId)) { if (Playing(x)) return x; if (any == null) any = x; if (same == null && x.SourceAppUserModelId == shown) same = x; } return same ?? (ok ? s : any);
         }
         // 방금 재생을 시작한 앱이 있으면 원래 재생 중이던 앱을 멈춘다. 켠 순간 이미 둘 다 재생 중이면 그대로 둔다
         HashSet<string> playing;
