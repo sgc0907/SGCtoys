@@ -37,6 +37,8 @@ namespace SGCtoys
             // 탐색기 메뉴가 부르는 압축·풀기 (따로 떠서 끝나면 사라짐)
             int zi = Array.IndexOf(args, "--zip");
             if (zi >= 0) { Environment.ExitCode = ZipShell.Run(zi + 1 < args.Length ? args[zi + 1] : "", zi + 2 < args.Length ? args[zi + 2] : null); return; }
+            int wi = Array.IndexOf(args, "--view");
+            if (wi >= 0) { Environment.ExitCode = ViewShell.Run(wi + 1 < args.Length ? args[wi + 1] : null); return; }
             bool fromStartup = Array.IndexOf(args, "--startup") >= 0;
             // --vpn-toggle: 실행 중인 SGCtoys의 VPN을 켜고 끈다 (Stream Deck 등에서 호출용)
             bool vpnToggle = Array.IndexOf(args, "--vpn-toggle") >= 0;
@@ -241,6 +243,7 @@ namespace SGCtoys
             Record.SetEnabled(s.RecordEnabled);
             recordItem.Visible = s.RecordEnabled;
             recordItem.ShortcutKeyDisplayString = s.RecordHotkey;
+            bool view = s.ViewEnabled; ThreadPool.QueueUserWorkItem(_ => { try { lock (typeof(ViewShell)) ViewShell.Apply(view); } catch (Exception e) { StartLog("view menu: " + e.Message); } });
             bool zip = s.ZipEnabled; ThreadPool.QueueUserWorkItem(_ => { try { lock (typeof(ZipShell)) ZipShell.Apply(zip); } catch (Exception e) { StartLog("zip menu: " + e.Message); } });
             if (s.BrightnessEnabled) Brightness.UpdateIcon();
             vpnItem.Visible = vpnSep.Visible = s.VpnEnabled;

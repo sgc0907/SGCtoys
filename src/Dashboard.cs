@@ -55,12 +55,14 @@ namespace SGCtoys
             pages["lingo"] = BuildLingo;
             pages["record"] = BuildRecord;
             pages["song"] = BuildSong;
+            pages["view"] = BuildView;
 
             // Dock=Top은 나중에 추가한 것이 위로 가므로 역순으로 추가
             AddNav("lighting", "\uE781", "Lighting", null);
             AddNav("otp", "\uE8D7", "OTPVault", null);
             AddNav("vpn", "\uE705", "JapanGate", () => Settings.Current.VpnEnabled && app.Vpn.State == VpnState.Connected);
             AddNav("lingo", "\uE8C1", "LingoDeck", () => Settings.Current.LingoEnabled);
+            AddNav("view", "\uE91B", "ViewDeck", () => Settings.Current.ViewEnabled);
             AddNav("zip", "\uF012", "ZipDeck", () => Settings.Current.ZipEnabled);
             AddNav("record", "\uE714", "RecDeck", () => Settings.Current.RecordEnabled);
             AddNav("paste", "\uE722", "SnapClip·PasteDrop", () => Settings.Current.PasteImageEnabled || Settings.Current.CaptureEnabled);
@@ -320,6 +322,8 @@ namespace SGCtoys
             page.Controls.Add(ModuleCard("\uE722", "SnapClip", "F1을 누르고 영역을 끌거나 창을 클릭하면 클립보드로 복사 (Snipaste 대체)",
                 () => Settings.Current.CaptureEnabled, v => Settings.Current.CaptureEnabled = v));
 
+            page.Controls.Add(ModuleCard("\uE91B", "ViewDeck", "그림을 넘겨 보고 90도 돌려 저장하는 이미지 뷰어 (꿀뷰 대체)",
+                () => Settings.Current.ViewEnabled, v => Settings.Current.ViewEnabled = v));
             page.Controls.Add(ModuleCard("\uF012", "ZipDeck", "탐색기 우클릭으로 압축하고 풀기, 압축 파일 안 보기 (반디집 대체)",
                 () => Settings.Current.ZipEnabled, v => Settings.Current.ZipEnabled = v));
             page.Controls.Add(ModuleCard("\uE714", "RecDeck", "화면 영역·창·모니터를 소리와 함께 mp4로 녹화 (반디캠 대체)",

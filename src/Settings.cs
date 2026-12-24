@@ -22,6 +22,7 @@ namespace SGCtoys
         [DataMember] public bool TaskbarWheelVolume;   // TaskbarTweaks: 작업 표시줄 휠 = 음량
         [DataMember] public bool TaskbarMiddleClose;   // TaskbarTweaks: 가운데 클릭 = 창 닫기
         [DataMember] public bool ZipEnabled;           // ZipDeck: 탐색기 우클릭 압축·풀기 메뉴
+        [DataMember] public bool ViewEnabled;          // ViewDeck: 이미지 뷰어
         [DataMember] public bool LingoEnabled;         // LingoDeck: Ctrl+C 두 번 = 번역
         [DataMember] public bool SongEnabled;          // SongDeck: 재생 중인 곡
         [DataMember] public bool SongWidget;           //  작업 표시줄 위젯
@@ -94,6 +95,7 @@ namespace SGCtoys
             TaskbarWheelVolume = true;
             TaskbarMiddleClose = true;
             ZipEnabled = true;
+            ViewEnabled = true;
             LingoEnabled = true;
             CatMeterEnabled = true;
             SongEnabled = SongWidget = SongOnChange = SongOnVolume = true;
