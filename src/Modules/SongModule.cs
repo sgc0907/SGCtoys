@@ -260,7 +260,7 @@ namespace SGCtoys
                 for (int i = 0; i < 3; i++)
                 {
                     var b = Btn(i); float h = glow[i + 1].X, d = push[i + 1].X, e = 1 - .08f * d; if (h > .01f) using (var br = new SolidBrush(Color.FromArgb((int)(Math.Min(1, h) * (26 + 22 * d)), ink))) g.FillEllipse(br, b.X + b.Width * (1 - e) / 2, b.Y + b.Height * (1 - e) / 2, b.Width * e, b.Height * e);
-                    if (i == 1 && Settings.Current.SongWidgetProgress && n.Length > TimeSpan.Zero) { float v = (float)Math.Max(0, Math.Min(1, n.Now.TotalSeconds / n.Length.TotalSeconds)); var q = RectangleF.Inflate(b, -1.5f * s, -1.5f * s); using (var pen = new Pen(Color.FromArgb(46, ink), 2 * s)) g.DrawEllipse(pen, q); if (v > 0) using (var pen = new Pen(Color.FromArgb(230, ink), 2 * s) { StartCap = LineCap.Round, EndCap = LineCap.Round }) g.DrawArc(pen, q, -90, 360 * v); }
+                    if (i == 1 && Settings.Current.SongWidgetProgress && n.Length > TimeSpan.Zero) { float v = (float)Math.Max(0, Math.Min(1, n.Now.TotalSeconds / n.Length.TotalSeconds)); var q = RectangleF.Inflate(b, -1.5f * s, -1.5f * s); using (var pen = new Pen(Color.FromArgb(46, ink), 2 * s)) g.DrawEllipse(pen, q); if (360 * v >= 1) using (var pen = new Pen(Color.FromArgb(230, ink), 2 * s) { StartCap = LineCap.Round, EndCap = LineCap.Round }) g.DrawArc(pen, q, -90, 360 * v); /*아주 짧은 호는 GDI+가 OutOfMemory를 낸다*/ }
                     SongUi.Glyph(g, i == 0 ? SongUi.Prev : i == 2 ? SongUi.Next : n.Playing ? SongUi.Pause : SongUi.Play, b, (i == 1 ? 18 : 14) * s * e, Can(i + 1) ? ink : Color.FromArgb(80, ink));
                 }
             }
