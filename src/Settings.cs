@@ -48,8 +48,9 @@ namespace SGCtoys
         [DataMember] public string RecordHotkey;      // 녹화 시작·중지 (예: "Shift+F1"), 빈 문자열 = 끔
         [DataMember] public bool RecordSound;         // PC 소리
         [DataMember] public bool RecordMic;           // 마이크
+        [DataMember] public bool RecordCursor;        // 마우스 포인터도 찍기 (기본 꺼짐)
         [DataMember] public int RecordFps;
-        [DataMember] public string RecordDir;         // 빈 문자열 = 비디오\SGCtoys
+        [DataMember] public string RecordDir;         // 빈 문자열 = 바탕화면
 
         // ---- LingoDeck ----
         [DataMember] public string LingoKoreanTo;     // 한국어를 옮길 언어 (en, ja …)

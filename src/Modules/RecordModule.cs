@@ -44,7 +44,7 @@ namespace SGCtoys
         {
             if (bar != null && !bar.IsDisposed) bar.Close();
             var s = Settings.Current; string path;
-            var r = rec = new Recorder(); recording = true; var b = bar = new RecordBar(Recorder.Fit(area, Screen.FromRectangle(area).Bounds), Stop); b.Show();
+            var r = rec = new Recorder { Cursor = s.RecordCursor }; recording = true; var b = bar = new RecordBar(Recorder.Fit(area, Screen.FromRectangle(area).Bounds), Stop); b.Show();
             try { path = Recorder.NewPath(s.RecordDir); } catch (Exception e) { End(b, null, "저장할 폴더를 만들지 못했어요. " + e.Message); return; }
             r.Started += () => ui(() => { if (!b.IsDisposed) b.Started(); });
             r.Finished += err => ui(() => End(b, r.FilePath, err));
@@ -56,6 +56,7 @@ namespace SGCtoys
         {
             rec = null; recording = false; SetThreadExecutionState(0x80000000);
             long size = 0; try { if (path != null && File.Exists(path)) { size = new FileInfo(path).Length; if (size == 0) File.Delete(path); } } catch { }
+            SgcApp.StartLog("rec " + (err ?? "ok") + ", " + size / 1024 + "KB");
             if (!b.IsDisposed) b.Done(size > 0 ? path : null, size, err);
         }
         // 프로그램을 끝낼 때: 찍던 것을 저장하고 닫는다

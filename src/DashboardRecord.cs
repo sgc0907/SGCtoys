@@ -32,6 +32,7 @@ namespace SGCtoys
             page.Controls.Add(new Card()
                 .Add(Row("PC 소리 녹음", null, BoundToggle(() => Settings.Current.RecordSound, v => Settings.Current.RecordSound = v))).Add(Divider())
                 .Add(Row("마이크 녹음", "기본 마이크 소리를 PC 소리와 섞어요.", BoundToggle(() => Settings.Current.RecordMic, v => Settings.Current.RecordMic = v))).Add(Divider())
+                .Add(Row("마우스 포인터 보이기", "끄면 영상에 마우스가 찍히지 않아요.", BoundToggle(() => Settings.Current.RecordCursor, v => Settings.Current.RecordCursor = v))).Add(Divider())
                 .Add(Row("초당 장면 수", "60이 부드럽고, 30은 파일이 작아요.", fps)));
 
             var where = new Label { AutoSize = true, Font = SmallFont, ForeColor = Ui.SubText, Margin = new Padding(12, 0, 0, 6) };

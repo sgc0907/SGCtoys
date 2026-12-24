@@ -18,6 +18,7 @@ namespace SGCtoys
         public string FilePath { get; private set; }
         public string Encoder { get; private set; }
         public Rectangle Area { get; private set; }
+        public bool Cursor;                     // 마우스 포인터도 찍을지
         public event Action Started;            // 첫 장면이 잡힘 (작업 스레드에서 호출)
         public event Action<string> Finished;   // 끝남. 오류가 있으면 이유, 없으면 null
         Process ff; AudioFeeder audio; volatile bool stopping, done; string tail = "";
@@ -61,7 +62,7 @@ namespace SGCtoys
             if (string.IsNullOrEmpty(dir)) dir = DefaultDir; Directory.CreateDirectory(dir);
             string b = Path.Combine(dir, "Rec_" + DateTime.Now.ToString("yyyyMMdd_HHmmss")), f = b + ".mp4"; for (int i = 2; File.Exists(f); i++) f = b + "_" + i + ".mp4"; return f;
         }
-        public static string DefaultDir { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "SGCtoys"); } }
+        public static string DefaultDir { get { return Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory); } }
 
         public void Start(Rectangle r, string path, int fps, bool sound, bool mic)
         {
@@ -88,11 +89,11 @@ namespace SGCtoys
         {
             Encoder = gpu ? "h264_nvenc" : "libx264"; var ci = CultureInfo.InvariantCulture; bool aud = sound || mic; string name = "SGCtoysRec_" + Guid.NewGuid().ToString("N");
             var hm = MonitorFromPoint(new Point(r.Left + r.Width / 2, r.Top + r.Height / 2), 2);
-            string g = string.Format(ci, "gfxcapture=hmonitor={0}:crop_left={1}:crop_top={2}:crop_right={3}:crop_bottom={4}:max_framerate={5},", hm.ToInt64(), r.Left - mon.Left, r.Top - mon.Top, mon.Right - r.Right, mon.Bottom - r.Bottom, fps)
+            string g = string.Format(ci, "gfxcapture=hmonitor={0}:crop_left={1}:crop_top={2}:crop_right={3}:crop_bottom={4}:max_framerate={5}:capture_cursor={6},", hm.ToInt64(), r.Left - mon.Left, r.Top - mon.Top, mon.Right - r.Right, mon.Bottom - r.Bottom, fps, Cursor ? 1 : 0)
                 + @"setpts='PTS-STARTPTS+0*if(eq(N\,0)\,print(time(0)\,16)\,0)'," // 첫 장면의 시각을 찍게 해 소리의 0초를 거기에 맞춘다
                 + "hwdownload,format=bgra,scale=out_color_matrix=bt709:out_range=tv,format=nv12,setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv,fps=" + fps + "[v]";
             string args = "-hide_banner -loglevel error -y " + (aud ? "-thread_queue_size 1024 -f f32le -ar 48000 -ac 2 -probesize 32 -analyzeduration 0 -i \\\\.\\pipe\\" + name + " " : "")
-                + "-filter_complex \"" + g + "\" -map [v] " + (aud ? "-map 0:a -c:a aac -b:a 192k " : "")
+                + "-filter_complex \"" + g + "\" -map [v] " + (aud ? "-map 0:a -c:a " + (gpu ? "aac_mf" : "aac") + " -b:a 320k " /* 기본 aac는 320k로 해도 240~270k만 나와서 Windows 인코더 */ : "")
                 + (gpu ? "-c:v h264_nvenc -preset p4 -rc vbr -cq 23 -b:v 0 " : "-c:v libx264 -preset veryfast -crf 21 ") + "-g " + fps * 2
                 + " -movflags +hybrid_fragmented -frag_duration 1000000 -flush_packets 1 \"" + FilePath + "\""; // 도중에 꺼져도 1초 전까지는 열리는 mp4 (끝나면 일반 mp4가 됨)
             using (var pipe = aud ? new NamedPipeServerStream(name, PipeDirection.Out, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous, 0, 1 << 20) : null)
