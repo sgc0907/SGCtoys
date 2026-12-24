@@ -53,9 +53,9 @@ namespace SGCtoys
         }
         public void Post(Action a) { try { inv.BeginInvoke(a); } catch (InvalidOperationException) { } }
         public void Quit() { Context.ExitThread(); }
-        public void Dispose() { SpotifyLike.Changed -= liked; DockModule.SongInked = null; SongMouse.Corner = Rectangle.Empty; DockModule.SongWindows = new IntPtr[0]; if (SgcApp.Instance != null && SgcApp.Instance.Dock != null) Sink(SgcApp.Instance.Dock); Reader.Stop(); check.Dispose(); holdEnd.Dispose(); SongMouse.Idle = Rectangle.Empty; if (widget != null) widget.Dispose(); if (bars != null) bars.Dispose(); flyout.Dispose(); bloom.Dispose(); inv.Dispose(); }
+        public void Dispose() { SpotifyLike.Changed -= liked; SpotifyLike.Watch(null); DockModule.SongInked = null; SongMouse.Corner = Rectangle.Empty; DockModule.SongWindows = new IntPtr[0]; if (SgcApp.Instance != null && SgcApp.Instance.Dock != null) Sink(SgcApp.Instance.Dock); Reader.Stop(); check.Dispose(); holdEnd.Dispose(); SongMouse.Idle = Rectangle.Empty; if (widget != null) widget.Dispose(); if (bars != null) bars.Dispose(); flyout.Dispose(); bloom.Dispose(); inv.Dispose(); }
 
-        // 좋아요: Spotify에 넣은 확장이 지금 보이는 곡을 알려 줄 때만 버튼이 나온다
+        // 좋아요: Spotify 창에서 지금 보이는 곡의 좋아요 버튼을 찾았을 때만 나온다
         Action liked; public bool CanLike { get { var n = Now; return n != null && !n.Hold && Settings.Current.SongLike && n.App.IndexOf("spotify", StringComparison.OrdinalIgnoreCase) >= 0 && SpotifyLike.Can(n.Title); } }
         public static string Heart { get { return SpotifyLike.Liked ? "\uEB52" : "\uEB51"; } }
         void Update(Song s)
@@ -65,7 +65,7 @@ namespace SGCtoys
             if (s == null || changedSong) { if (Art != null) { Art.Dispose(); Art = null; } }
             if (s != null && s.Art != null) { if (Art != null) Art.Dispose(); Art = s.Art; }
             if (s != null && !s.Playing) { if (Now == null || Now.Playing) pausedAt = DateTime.UtcNow; } if (changedSong) dismissed = false;
-            Now = s; if (s == null) { CloseBig(); Relayout(); first = false; return; }
+            Now = s; SpotifyLike.Watch(s != null && !s.Hold && s.App.IndexOf("spotify", StringComparison.OrdinalIgnoreCase) >= 0 ? s.Title : null); if (s == null) { CloseBig(); Relayout(); first = false; return; }
             if (s.App != badgeApp) { badgeApp = s.App; Badge = null; string app = s.App; ThreadPool.QueueUserWorkItem(delegate { var b = FindIcon(app); Post(() => { if (badgeApp == app) { Badge = b; Redraw(); } }); }); }
             if (changedSong && bloom.On) { bloom.Fresh(); bloom.Next(); } else if (changedSong && !first && !s.Hold && s.Playing && Settings.Current.SongOnChange && !flyout.Up && Free()) OpenBig(2600);
             first = false; if (widget == null || bars == null || !s.Playing) Relayout(); if (changedSong && widget != null) widget.StartScroll(1500); Redraw();

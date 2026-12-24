@@ -1,95 +1,119 @@
-// SongDeck의 좋아요: Spotify 안에 넣은 작은 Spicetify 확장(assets\spotify\sgctoys-like.js)과 이 PC 안에서만 이야기한다.
-// Spotify 웹 API는 Premium과 개발자 앱 등록이 필요해서 쓰지 않는다. 계정 정보는 받지도 보내지도 않는다.
+// SongDeck의 좋아요: Spotify 창 아래쪽의 좋아요 표시를 Windows 접근성 기능(화면 읽기 프로그램이 쓰는 길)으로 읽고, Spotify의 좋아요 단축키를 그 창에만 보낸다.
+// Spotify에 아무것도 넣지 않고 로그인도 필요 없다. 창이 가려지거나 최소화되면 Spotify가 화면 정보를 멈추므로, 그때는 창을 투명하게 만든 채 잠깐 깨운다.
 using System;
-using System.Diagnostics;
-using System.IO;
-using System.Net;
-using System.Net.Sockets;
-using System.Runtime.Serialization;
-using System.Runtime.Serialization.Json;
-using System.Security.Cryptography;
-using System.Text;
+using System.Runtime.InteropServices;
 using System.Threading;
+using System.Windows.Automation;
 
 namespace SGCtoys
 {
     static class SpotifyLike
     {
-        const int Port = 47813; const string File1 = "sgctoys-like.js";
-        [DataContract] class State { [DataMember] public string uri = null, title = null; [DataMember] public bool can = false, liked = false; }
-        static readonly object gate = new object(); static TcpListener ear; static TcpClient peer; static State now; public static event Action Changed;
+        static readonly object gate = new object(); static readonly AutoResetEvent wake = new AutoResetEvent(false); static Thread eye; static bool on, can, known, liked, before, press; static string title, seen; public static event Action Changed;
 
-        public static bool Connected { get { lock (gate) return peer != null; } }
-        public static bool Can(string title) { lock (gate) return peer != null && now != null && now.can && string.Equals((now.title ?? "").Trim(), (title ?? "").Trim(), StringComparison.Ordinal); }
-        public static bool Liked { get { lock (gate) return now != null && now.liked; } }
-        // 누르면 바로 채워 보이고, Spotify가 알려 주는 실제 결과로 맞춘다
-        public static void Toggle()
-        {
-            lock (gate)
-            {
-                if (peer == null || now == null || !now.can) return; now.liked = !now.liked; var c = peer; var b = Encoding.UTF8.GetBytes("{\"uri\":\"" + now.uri.Replace("\\", "").Replace("\"", "") + "\",\"like\":" + (now.liked ? "true" : "false") + "}");
-                ThreadPool.QueueUserWorkItem(delegate { try { Send(c, 1, b); } catch (Exception) { c.Close(); } });
-            }
-            Tell();
-        }
+        // Spotify 창이 있으면 누를 수 있다. 아직 상태를 못 읽었으면 빈 하트로 보인다
+        public static bool Can(string t) { lock (gate) return on && can && t != null && t == seen; }
+        public static bool Liked { get { lock (gate) return known && liked; } }
+        public static void Set(bool v) { lock (gate) { if (on == v) return; on = v; if (!v) can = false; else if (eye == null) { eye = new Thread(Run) { IsBackground = true, Name = "Spotify like" }; eye.SetApartmentState(ApartmentState.MTA); eye.Start(); } } wake.Set(); Tell(); }
+        // 지금 보이는 Spotify 곡. 다른 앱이거나 곡이 없으면 null이고, 그동안에는 아무 일도 하지 않는다
+        public static void Watch(string t) { lock (gate) { if (title == t) return; title = t; } wake.Set(); }
+        // 하트는 바로 바꿔 보여 주고 곧 Spotify의 실제 상태로 맞춘다. 아직 모르던 곡이 이미 좋아요라면 끄지 않고 채운 하트로만 보여 준다
+        public static void Toggle() { lock (gate) { if (!can || press) return; press = true; before = liked; if (known) liked = !liked; } wake.Set(); Tell(); }
         static void Tell() { var c = Changed; if (c != null) c(); }
 
-        public static void Set(bool on)
+        static void Run()
         {
-            lock (gate)
+            int misses = 0, woke = 0; string last = null;
+            while (true)
             {
-                if (on == (ear != null)) return; if (!on) { ear.Stop(); ear = null; if (peer != null) peer.Close(); return; }
-                var l = new TcpListener(IPAddress.Loopback, Port); try { l.Start(4); } catch (SocketException e) { SgcApp.StartLog("spotify like: " + e.Message); return; } ear = l;
-                new Thread(() => { while (true) try { var c = l.AcceptTcpClient(); new Thread(() => Talk(c)) { IsBackground = true, Name = "Spotify like" }.Start(); } catch (Exception) { return; } }) { IsBackground = true, Name = "Spotify like listen" }.Start();
+                string t; bool go, knew, was; lock (gate) { t = on ? title : null; go = press; knew = known && seen == title; was = press ? before : liked; }
+                if (t == null) { now1 = null; last = null; lock (gate) { can = known = press = false; seen = null; } wake.WaitOne(); continue; }
+                bool? now = null; bool there = false; if (last != t) { last = t; misses = woke = 0; }
+                try
+                {
+                    window = SongReader.SpotifyWindow(); there = window != IntPtr.Zero; if (there) Heal();
+                    if (there && go) now = Press(t, knew, was);
+                    else if (there)
+                    {
+                        now = Look(t); misses = now == null ? misses + 1 : 0;
+                        /* 곡이 바뀌었는데 화면 정보가 옛것이면 가려져서 멈춘 것이다. 곡마다 두 번까지만 깨운다. 최소화된 창은 누를 때만 깨운다 */
+                        if (now == null && misses >= (woke == 0 ? 2 : 6) && woke < 2 && IsWindowVisible(window) && !IsIconic(window) && GetForegroundWindow() != window && !SongUi.FullScreen()) { woke++; using (new Awake()) now = Wait(t, null, 1200); }
+                    }
+                }
+                catch (Exception e) { now1 = null; if (!(e is ElementNotAvailableException || e is COMException || e is InvalidOperationException)) SgcApp.StartLog("spotify like: " + e.Message); }
+                bool diff; lock (gate) { if (press && !go) continue; bool k = now != null || knew, l = now ?? was; diff = can != there || known != k || liked != l || seen != t || go; can = there; known = k; liked = l; seen = t; press = false; } if (diff) Tell();
+                wake.WaitOne(!there ? 5000 : now == null && misses < 3 ? 400 : 2000); // Spotify 안에서 누른 좋아요도 따라간다
             }
         }
-        static void Talk(TcpClient c)
+        static bool? Press(string t, bool knew, bool was)
         {
+            using (new Awake())
+            {
+                Thread.Sleep(250); /* 깨어난 화면 정보가 새로 올 때까지 */ var now = Wait(t, null, 1200); if (now == null || (now.Value && !(knew && was))) return now;
+                bool want = !now.Value; if (knew && was != now.Value) return now; Keys(); return Wait(t, want, 1500);
+            }
+        }
+        static bool? Wait(string t, bool? want, int ms) { var w = System.Diagnostics.Stopwatch.StartNew(); while (true) { var r = Look(t); if ((r != null && (want == null || r == want)) || w.ElapsedMilliseconds > ms) return r; Thread.Sleep(60); } }
+
+        // ---- Spotify 창에서 찾기 ----
+        // 이름에 곡 제목이 들어 있는 첫 칸이고 바로 옆이 재생 버튼 묶음(버튼 셋 이상과 위치 막대)인 것이 지금 곡 자리다. 그 안의 마지막 아이콘 버튼이 좋아요이고, 강조색이면 저장된 곡이다.
+        // 버튼 이름은 언어마다 다르고 나머지 클래스 이름은 Spotify가 업데이트될 때마다 바뀌어서 쓰지 않는다
+        static AutomationElement now1; static IntPtr window;
+        static readonly PropertyCondition isGroup = new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Group), isButton = new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button), isSlider = new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Slider);
+        static bool? Look(string t)
+        {
+            if (now1 != null) try { if (!(now1.Current.Name ?? "").Contains(t)) now1 = null; } catch (ElementNotAvailableException) { now1 = null; } if (now1 == null) { Find(t); if (now1 == null) return null; }
+            var cr = new CacheRequest(); cr.Add(AutomationElement.ClassNameProperty); cr.Add(AutomationElement.IsEnabledProperty); cr.Add(AutomationElement.IsTogglePatternAvailableProperty); AutomationElementCollection all; using (cr.Activate()) all = now1.FindAll(TreeScope.Descendants, isButton);
+            bool? r = null; foreach (AutomationElement e in all) { string k = e.Cached.ClassName ?? ""; if (!k.Contains("icon-only") || !e.Cached.IsEnabled || (bool)e.GetCachedPropertyValue(AutomationElement.IsTogglePatternAvailableProperty)) continue; bool y = k.Contains("color-text-bright-accent"), n = k.Contains("color-text-subdued"); if (y || n) r = y; } return r;
+        }
+        static void Find(string t)
+        {
+            var root = AutomationElement.FromHandle(window); var cr = new CacheRequest(); cr.Add(AutomationElement.NameProperty); AutomationElementCollection all; using (cr.Activate()) all = root.FindAll(TreeScope.Descendants, isGroup);
+            foreach (AutomationElement e in all) { if (!(e.Cached.Name ?? "").Contains(t) || TreeWalker.ControlViewWalker.GetPreviousSibling(e) != null) continue; var s = TreeWalker.ControlViewWalker.GetNextSibling(e); if (s == null || s.FindAll(TreeScope.Descendants, isButton).Count < 3 || s.FindFirst(TreeScope.Descendants, isSlider) == null) continue; bool outer = false; foreach (AutomationElement g in s.FindAll(TreeScope.Subtree, isGroup)) if ((g.Current.Name ?? "").Contains(t)) { outer = true; break; } if (outer) continue; /* 옆 묶음 안에 곡 이름이 또 있으면 목록의 줄이다 */ now1 = e; return; }
+        }
+        // 버튼을 직접 누르면 Spotify 창이 앞으로 튀어나오고, 저장된 곡에서는 플레이리스트 목록이 뜬다. 그래서 Spotify의 좋아요 단축키 Alt+Shift+B를 그 창에만 보낸다
+        static void Keys()
+        {
+            uint id, me = GetCurrentThreadId(), th = GetWindowThreadProcessId(window, out id); if (th == 0 || !AttachThreadInput(me, th, true)) return;
             try
             {
-                c.NoDelay = true; c.ReceiveTimeout = 5000; var s = c.GetStream(); string key = null, from = null, line; bool first = true, path = false; int n = 0;
-                while ((line = ReadLine(s)).Length > 0) { if (++n > 60) return; if (first) { path = line.StartsWith("GET /like ", StringComparison.Ordinal); first = false; continue; } int i = line.IndexOf(':'); if (i < 0) continue; string k = line.Substring(0, i).Trim(), v = line.Substring(i + 1).Trim(); if (k.Equals("Sec-WebSocket-Key", StringComparison.OrdinalIgnoreCase)) key = v; else if (k.Equals("Origin", StringComparison.OrdinalIgnoreCase)) from = v; }
-                Uri o; if (!path || key == null || !Uri.TryCreate(from, UriKind.Absolute, out o) || o.Scheme != "https" || !o.Host.EndsWith(".app.spotify.com", StringComparison.OrdinalIgnoreCase)) return; // 웹사이트가 이 통로로 들어오지 못하게 Spotify 앱 화면만 받는다
-                string ok; using (var h = SHA1.Create()) ok = Convert.ToBase64String(h.ComputeHash(Encoding.ASCII.GetBytes(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"))); var r = Encoding.ASCII.GetBytes("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " + ok + "\r\n\r\n"); s.Write(r, 0, r.Length); c.ReceiveTimeout = 0;
-                lock (gate) { if (ear == null) return; if (peer != null) peer.Close(); peer = c; now = null; }
-                while (true)
+                var old = new byte[256]; GetKeyboardState(old); var k = (byte[])old.Clone(); k[0x10] = k[0xA0] = k[0x12] = k[0xA4] = 0x80; k[0x11] = k[0xA2] = k[0xA3] = 0; SetKeyboardState(k); IntPtr r; bool back = GetForegroundWindow() != window; /* 뒤에 있는 창은 키를 버리므로 잠깐 활성이라고 알려 준다. 실제 포커스는 옮기지 않는다 */
+                try { if (back) SendMessageTimeout(window, 6, (IntPtr)1, IntPtr.Zero, 2, 1000, out r); SendMessageTimeout(window, 0x104, (IntPtr)0x42, (IntPtr)0x20300001, 2, 1000, out r); SendMessageTimeout(window, 0x105, (IntPtr)0x42, (IntPtr)unchecked((int)0xE0300001), 2, 1000, out r); if (back) SendMessageTimeout(window, 6, IntPtr.Zero, IntPtr.Zero, 2, 1000, out r); } finally { SetKeyboardState(old); }
+            }
+            finally { AttachThreadInput(me, th, false); }
+        }
+
+        // ---- 보이지 않게 깨우기 ----
+        // 투명하고 클릭이 통과하는 채로 맨 위에 잠깐 올렸다가 있던 자리로 돌려놓는다. 이미 앞에 있는 창은 건드리지 않는다
+        const int Veil = 0x80000 | 0x20 | 0x8000000;
+        sealed class Awake : IDisposable
+        {
+            readonly IntPtr w = window, front = GetForegroundWindow(), prev; readonly int ex; readonly bool hid, ico, skip;
+            public Awake()
+            {
+                skip = front == w; if (skip) return; hid = !IsWindowVisible(w); ico = IsIconic(w); prev = GetWindow(w, 3); ex = GetWindowLong(w, -20);
+                SetWindowLong(w, -20, ex | Veil); SetLayeredWindowAttributes(w, 0, 0, 2); if (ico || hid) { ShowWindow(w, ico ? 4 : 8); Front(); } SetWindowPos(w, (IntPtr)(-1), 0, 0, 0, 0, 0x13);
+            }
+            // 최소화에서 깨어난 Spotify는 스스로 앞자리를 가져간다. 쓰던 창에 바로 돌려준다
+            void Front()
+            {
+                for (int i = 0; i < 40; i++)
                 {
-                    int a = Byte1(s), b = Byte1(s), len = b & 127; if (len == 126) len = Byte1(s) << 8 | Byte1(s); if (len == 127 || (b & 128) == 0 || (a & 128) == 0) return; var mask = Take(s, 4); var d = Take(s, len); for (int i = 0; i < len; i++) d[i] ^= mask[i & 3]; int op = a & 15;
-                    if (op == 8) return; if (op == 9) { Send(c, 10, d); continue; } if (op != 1) continue; var x = (State)new DataContractJsonSerializer(typeof(State)).ReadObject(new MemoryStream(d)); lock (gate) { if (peer != c) return; now = x; } Tell();
+                    if (GetForegroundWindow() == w) { uint id, me = GetCurrentThreadId(), th = GetWindowThreadProcessId(w, out id); bool a = AttachThreadInput(me, th, true); SetForegroundWindow(front); if (a) AttachThreadInput(me, th, false); if (GetForegroundWindow() != w) return; }
+                    Thread.Sleep(5);
                 }
             }
-            catch (Exception) { } // 연결이 끊긴 것. 확장이 5초마다 다시 건다
-            finally { c.Close(); bool mine; lock (gate) { mine = peer == c; if (mine) { peer = null; now = null; } } if (mine) Tell(); }
-        }
-        static int Byte1(Stream s) { int b = s.ReadByte(); if (b < 0) throw new EndOfStreamException(); return b; }
-        static byte[] Take(Stream s, int n) { var b = new byte[n]; for (int i = 0; i < n; ) { int k = s.Read(b, i, n - i); if (k <= 0) throw new EndOfStreamException(); i += k; } return b; }
-        static string ReadLine(Stream s) { var b = new StringBuilder(); int c; while ((c = Byte1(s)) != '\n') { if (b.Length > 4096) throw new InvalidDataException(); if (c != '\r') b.Append((char)c); } return b.ToString(); }
-        static void Send(TcpClient c, int op, byte[] d) { var f = new MemoryStream(); f.WriteByte((byte)(128 | op)); if (d.Length < 126) f.WriteByte((byte)d.Length); else { f.WriteByte(126); f.WriteByte((byte)(d.Length >> 8)); f.WriteByte((byte)d.Length); } f.Write(d, 0, d.Length); var b = f.ToArray(); lock (c) c.GetStream().Write(b, 0, b.Length); }
-
-        // ---- Spicetify에 확장 넣고 빼기 ----
-        static string Tool { get { foreach (var p in new[] { Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"spicetify\spicetify.exe"), Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), @"spicetify-cli\spicetify.exe") }) if (File.Exists(p)) return p; return null; } }
-        static string Home { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "spicetify"); } }
-        public static bool HasTool { get { return Tool != null; } }
-        public static bool Added { get { try { foreach (var l in File.ReadAllLines(Path.Combine(Home, "config-xpui.ini"))) if (l.TrimStart().StartsWith("extensions", StringComparison.Ordinal)) return l.Contains(File1); } catch (IOException) { } catch (UnauthorizedAccessException) { } return false; } }
-        // 성공하면 null, 아니면 이유. 듣고 있는 음악이 끊기지 않게 Spotify를 다시 켜지는 않는다
-        public static string Add(bool on)
-        {
-            try
+            public void Dispose()
             {
-                if (Tool == null) return "Spicetify가 없어요"; string to = Path.Combine(Home, "Extensions", File1);
-                if (on) { Directory.CreateDirectory(Path.GetDirectoryName(to)); File.Copy(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, @"assets\spotify", File1), to, true); }
-                string e = on == Added ? null : Run("config extensions " + File1 + (on ? "" : "-")); if (e == null) e = Run("apply -n"); if (e == null && !on) File.Delete(to); if (e != null) SgcApp.StartLog("spicetify: " + e); return e;
+                if (skip) return; SetWindowLong(w, -20, ex | 0x80000 | 0x20); /* 활성화 안 됨 표시가 남은 채로 최소화하면 작업 표시줄이 없는 창처럼 화면 구석에 제목 조각이 남는다 */ SetWindowPos(w, (IntPtr)(-2), 0, 0, 0, 0, 0x13); if (ico) ShowWindow(w, 7); if (hid) ShowWindow(w, 0); if (!ico && !hid && prev != IntPtr.Zero && (GetWindowLong(prev, -20) & 8) == 0) SetWindowPos(w, prev, 0, 0, 0, 0, 0x13);
+                Thread.Sleep(30); SetWindowLong(w, -20, ex);
             }
-            catch (Exception e) { SgcApp.StartLog("spicetify: " + e.Message); return e.Message; }
         }
-        static string Run(string args)
-        {
-            var all = new StringBuilder(); using (var p = new Process { StartInfo = new ProcessStartInfo(Tool, args) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true, StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8 } })
-            {
-                DataReceivedEventHandler h = (o, a) => { if (a.Data != null) lock (all) all.AppendLine(a.Data); }; p.OutputDataReceived += h; p.ErrorDataReceived += h; p.Start(); p.StandardInput.Close(); p.BeginOutputReadLine(); p.BeginErrorReadLine();
-                if (!p.WaitForExit(90000)) { p.Kill(); return "Spicetify가 끝나지 않았어요"; } p.WaitForExit(); if (p.ExitCode == 0) return null;
-            }
-            string t; lock (all) t = System.Text.RegularExpressions.Regex.Replace(all.ToString(), @"\x1B\[[0-9;]*m", "").Trim(); return t.Length > 160 ? t.Substring(t.Length - 160) : t.Length == 0 ? "Spicetify 오류" : t;
-        }
+        // 깨우던 중에 SGCtoys가 꺼졌다면 투명한 채로 남아 있을 수 있다. 다음에 보자마자 되돌린다
+        static void Heal() { int ex = GetWindowLong(window, -20); if ((ex & Veil) == Veil) { SetWindowPos(window, (IntPtr)(-2), 0, 0, 0, 0, 0x13); SetWindowLong(window, -20, ex & ~Veil); } }
+        [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h); [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h); [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h); [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int c);
+        [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, uint c); [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i); [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr h, int i, int v); [DllImport("user32.dll")] static extern bool SetLayeredWindowAttributes(IntPtr h, uint c, byte a, uint f); [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint f);
+        [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId(); [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint id); [DllImport("user32.dll")] static extern bool AttachThreadInput(uint a, uint b, bool on);
+        [DllImport("user32.dll")] static extern bool GetKeyboardState(byte[] k); [DllImport("user32.dll")] static extern bool SetKeyboardState(byte[] k); [DllImport("user32.dll")] static extern IntPtr SendMessageTimeout(IntPtr h, uint m, IntPtr w, IntPtr l, uint f, uint ms, out IntPtr r);
     }
 }

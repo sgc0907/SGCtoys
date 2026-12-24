@@ -59,7 +59,7 @@ namespace SGCtoys
             var h = SpotifyWindow(); if (h == IntPtr.Zero) return; if (askSeen == DateTime.MinValue) { askSeen = now; askNext = now.AddSeconds(1.5); return; } // 창이 막 떴을 때는 아직 키를 받지 못한다
             PostMessage(h, 0x319 /*WM_APPCOMMAND*/, h, (IntPtr)(14 << 16) /*재생·멈춤*/); askNext = now.AddSeconds(4); // 켜고 끄는 키라서 시작됐는지 충분히 보고 다시 보낸다
         }
-        static IntPtr SpotifyWindow()
+        public static IntPtr SpotifyWindow()
         {
             var ids = new HashSet<uint>(); foreach (var p in System.Diagnostics.Process.GetProcessesByName("Spotify")) using (p) ids.Add((uint)p.Id); if (ids.Count == 0) return IntPtr.Zero; IntPtr hit = IntPtr.Zero;
             EnumWindows((h, l) => { uint id; GetWindowThreadProcessId(h, out id); if (!ids.Contains(id) || !Win.ClassName(h).StartsWith("Chrome_WidgetWin", StringComparison.Ordinal) || Win.Title(h).Length == 0) return true; hit = h; return !IsWindowVisible(h); }, IntPtr.Zero); return hit;
