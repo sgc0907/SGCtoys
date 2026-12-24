@@ -324,6 +324,8 @@ namespace SGCtoys
                 () => Settings.Current.ZipEnabled, v => Settings.Current.ZipEnabled = v));
             page.Controls.Add(ModuleCard("\uE714", "RecDeck", "화면 영역·창·모니터를 소리와 함께 mp4로 녹화 (반디캠 대체)",
                 () => Settings.Current.RecordEnabled, v => Settings.Current.RecordEnabled = v));
+            page.Controls.Add(ModuleCard("\uE72E", "LockFlyout", "Caps·Num·Scroll Lock, Insert, 한/영이 바뀌면 작은 표시창",
+                () => Settings.Current.LockKeysEnabled, v => Settings.Current.LockKeysEnabled = v));
             page.Controls.Add(ModuleCard("\uE8D6", "SongDeck", "재생 중인 곡을 작업 표시줄과 화면 위쪽에 표시 (FluentFlyout 대체)",
                 () => Settings.Current.SongEnabled, v => Settings.Current.SongEnabled = v));
             page.Controls.Add(ModuleCard("\uE9D9", "CatMeter", "CPU를 많이 쓸수록 빨리 달리는 트레이 고양이. 마우스를 올리면 CPU·RAM·GPU 표시 (RunCat 대체)",
@@ -454,6 +456,15 @@ namespace SGCtoys
                 .Add(Row("제외 프로그램에서는 끄기", "켜 두면 제외 프로그램(게임 등)이 앞에 있을 때 볼륨 키를 건드리지 않아요. 그때는 Windows 기본 표시가 떠요.", follow))
                 .Add(Divider())
                 .Add(Row("표시창 확인", "지금 음량으로 표시창을 한 번 띄워 봐요.", preview)));
+            page.Controls.Add(Section("LockFlyout"));
+            page.Controls.Add(ModuleCard("\uE72E", "LockFlyout 사용", "잠금 키나 한/영이 바뀌면 볼륨 표시와 같은 자리에 잠깐 알려 줘요.",
+                () => Settings.Current.LockKeysEnabled, v => Settings.Current.LockKeysEnabled = v));
+            page.Controls.Add(new Card()
+                .Add(Row("Caps Lock", "KeyLayer가 켜져 있으면 CapsLock을 레이어 키로 쓰고 있어서 뜨지 않아요.", BoundToggle(() => Settings.Current.LockKeyCaps, v => Settings.Current.LockKeyCaps = v))).Add(Divider())
+                .Add(Row("Num Lock", "", BoundToggle(() => Settings.Current.LockKeyNum, v => Settings.Current.LockKeyNum = v))).Add(Divider())
+                .Add(Row("Scroll Lock", "", BoundToggle(() => Settings.Current.LockKeyScroll, v => Settings.Current.LockKeyScroll = v))).Add(Divider())
+                .Add(Row("Insert", "", BoundToggle(() => Settings.Current.LockKeyInsert, v => Settings.Current.LockKeyInsert = v))).Add(Divider())
+                .Add(Row("한/영", "", BoundToggle(() => Settings.Current.LockKeyHangul, v => Settings.Current.LockKeyHangul = v))));
             return page;
         }
 

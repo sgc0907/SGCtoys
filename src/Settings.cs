@@ -27,6 +27,18 @@ namespace SGCtoys
         [DataMember] public bool SongWidget;           //  작업 표시줄 위젯
         [DataMember] public bool SongOnChange;         //  곡이 바뀌면 창 띄우기
         [DataMember] public bool SongOnVolume;         //  볼륨 키에도 띄우기
+        // 아래는 기본 꺼짐 (FluentFlyout에서도 꺼 두고 쓰던 기능)
+        [DataMember] public bool SongBars, SongBarsCentered;       // 소리 막대, 가운데에서 위아래로
+        [DataMember] public bool SongWidgetProgress;   //  위젯 아래쪽에 재생 막대
+        [DataMember] public bool SongWidgetScroll;     //  긴 제목 흐르기
+        [DataMember] public bool SongHidePaused;       //  멈추면 위젯 숨기기
+        [DataMember] public bool SongPauseOthers;      //  새로 재생하면 다른 앱 멈추기
+        [DataMember] public bool SongAlwaysShow;       //  곡 창 계속 띄우기
+        [DataMember] public bool SongCompact;          //  작은 곡 창
+        [DataMember] public bool SongFilter, SongFilterOnly;       // 앱 골라 보기, true = 적은 앱만 / false = 적은 앱 빼고
+        [DataMember] public string SongFilterApps;     //  쉼표로 구분
+        [DataMember] public bool LockKeysEnabled;      // LockFlyout
+        [DataMember] public bool LockKeyCaps, LockKeyNum, LockKeyScroll, LockKeyInsert, LockKeyHangul;
         [DataMember] public bool CatMeterEnabled;      // CatMeter: 트레이 고양이 + CPU·RAM·GPU
         [DataMember] public bool CatMeterPlaced;       // 처음 한 번 작업 표시줄에 꺼내 놓았는지
         [DataMember] public bool LightingWithMonitorOff; // Lighting: 모니터 끄기 때 팬·그래픽카드 조명도 끄기
@@ -85,6 +97,8 @@ namespace SGCtoys
             LingoEnabled = true;
             CatMeterEnabled = true;
             SongEnabled = SongWidget = SongOnChange = SongOnVolume = true;
+            SongFilterApps = "";
+            LockKeyCaps = LockKeyNum = LockKeyScroll = LockKeyInsert = LockKeyHangul = true; // LockKeysEnabled는 꺼짐
             RecordEnabled = true;
             RecordHotkey = "Shift+F1";
             RecordSound = true;
@@ -134,6 +148,7 @@ namespace SGCtoys
             if (string.IsNullOrEmpty(OsdPosition)) OsdPosition = "BottomRight";
             if (PasteFilePrefix == null) PasteFilePrefix = "";
             if (OtpHotkey == null) OtpHotkey = "";
+            if (SongFilterApps == null) SongFilterApps = "";
             if (RecordHotkey == null) RecordHotkey = "";
             if (RecordFps != 30) RecordFps = 60;
             if (Lingo.Index(LingoKoreanTo) < 1) LingoKoreanTo = "en";

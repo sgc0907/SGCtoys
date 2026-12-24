@@ -16,6 +16,7 @@ namespace SGCtoys
         public bool Enabled { get; private set; }
 
         readonly OsdForm osd;
+        public OsdForm Osd { get { return osd; } }
         readonly AudioWatcher watcher;
 
         // UI 스레드에서 생성
@@ -356,7 +357,16 @@ namespace SGCtoys
 
         public void ShowLevel(int vol, bool mute)
         {
-            volume = vol; muted = mute;
+            volume = vol; muted = mute; note = null;
+            Popup();
+        }
+
+        // 음량 대신 짧은 글 (LockFlyout). on이 아니면 아이콘을 흐리게
+        string note, noteIcon; bool noteOn, noteGlyph;
+        public void ShowNote(string icon, string text, bool on, bool glyph) { noteIcon = icon; note = text; noteOn = on; noteGlyph = glyph; Popup(); }
+
+        void Popup()
+        {
             ApplyTheme();
             float s = DeviceDpi / 96f;
             int w = (int)(W * s), h = (int)(H * s), m = (int)(Margin_ * s);
@@ -384,6 +394,14 @@ namespace SGCtoys
             g.Clear(theme.Background);
             g.SmoothingMode = SmoothingMode.AntiAlias;
             float cy = ClientSize.Height / 2f;
+
+            if (note != null)
+            {
+                g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit; var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding;
+                TextRenderer.DrawText(g, noteIcon, noteGlyph ? iconFont : textFont, new Rectangle((int)(12 * s), (int)(cy - 12 * s), (int)(26 * s), (int)(24 * s)), noteOn ? theme.Fill : theme.Track, flags | TextFormatFlags.HorizontalCenter);
+                TextRenderer.DrawText(g, note, textFont, new Rectangle((int)(47 * s), (int)(cy - 12 * s), (int)(140 * s), (int)(24 * s)), theme.Text, flags | TextFormatFlags.EndEllipsis);
+                return;
+            }
 
             // 스피커 아이콘: 음량에 따라 물결 수가 바뀜
             string glyph = muted ? "\uE74F" : volume == 0 ? "\uE992" : volume < 34 ? "\uE993" : volume < 67 ? "\uE994" : "\uE995";

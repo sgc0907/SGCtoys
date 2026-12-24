@@ -28,6 +28,7 @@ namespace SGCtoys
         {
             this.changed = changed; var t = new Thread(Run) { IsBackground = true, Name = "SongDeck reader" }; t.SetApartmentState(ApartmentState.MTA); t.Start();
         }
+        public void Refresh() { wake.Set(); }
         public void Stop() { stop = true; wake.Set(); }
         void Do(Action<GlobalSystemMediaTransportControlsSession> a) { lock (todo) todo.Enqueue(a); wake.Set(); }
         public void PlayPause() { Do(s => Get(s.TryTogglePlayPauseAsync())); }
@@ -58,7 +59,8 @@ namespace SGCtoys
                 try
                 {
                     if (m == null) { m = Get(GlobalSystemMediaTransportControlsSessionManager.RequestAsync()); m.CurrentSessionChanged += delegate { wake.Set(); }; m.SessionsChanged += delegate { wake.Set(); }; }
-                    var s = m.GetCurrentSession();
+                    if (Settings.Current.SongPauseOthers) PauseOthers(m); else playing = null;
+                    var s = Pick(m);
                     if (!ReferenceEquals(s, cur))
                     {
                         if (cur != null) try { cur.MediaPropertiesChanged -= onProps; cur.PlaybackInfoChanged -= onPlay; } catch { }
@@ -72,9 +74,31 @@ namespace SGCtoys
                 {   // 앱이 막 꺼지는 중이면 흔히 난다. 계속되면 처음부터 다시 연결
                     if (fails++ == 3) { SgcApp.StartLog("song: " + e.Message); m = null; cur = null; changed(null); }
                 }
-                wake.WaitOne(fails > 0 ? Math.Min(30000, 400 * fails) : 5000); // 알림이 빠지는 앱이 있어 5초마다 한 번은 다시 본다
+                wake.WaitOne(fails > 0 ? Math.Min(30000, 400 * fails)   : Settings.Current.SongPauseOthers ? 1000 : 5000); // 알림이 빠지는 앱이 있어 5초마다 한 번은 다시 본다
                 if (!stop) Thread.Sleep(60); // 곡이 바뀔 때 알림이 여러 번 몰려 온다
             }
+        }
+
+        static bool Playing(GlobalSystemMediaTransportControlsSession s) { return s.GetPlaybackInfo().PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing; }
+        // 앱 골라 보기. 적은 이름이 앱 이름에 들어 있는지로 본다 (chrome → Chrome, spotify → Spotify.exe)
+        public static bool Allowed(string app)
+        {
+            var c = Settings.Current; if (!c.SongFilter || c.SongFilterApps.Trim(' ', ',').Length == 0) return true;
+            foreach (var x in c.SongFilterApps.Split(',')) if (x.Trim().Length > 0 && (app ?? "").IndexOf(x.Trim(), StringComparison.OrdinalIgnoreCase) >= 0) return c.SongFilterOnly;
+            return !c.SongFilterOnly;
+        }
+        static GlobalSystemMediaTransportControlsSession Pick(GlobalSystemMediaTransportControlsSessionManager m)
+        {
+            var s = m.GetCurrentSession(); if (s == null || Allowed(s.SourceAppUserModelId)) return s; GlobalSystemMediaTransportControlsSession any = null;
+            foreach (var x in m.GetSessions()) if (Allowed(x.SourceAppUserModelId)) { if (Playing(x)) return x; if (any == null) any = x; } return any;
+        }
+        // 방금 재생을 시작한 앱이 있으면 원래 재생 중이던 앱을 멈춘다. 켠 순간 이미 둘 다 재생 중이면 그대로 둔다
+        HashSet<string> playing;
+        void PauseOthers(GlobalSystemMediaTransportControlsSessionManager m)
+        {
+            var now = new HashSet<string>(); string fresh = null; var list = m.GetSessions(); foreach (var x in list) if (Playing(x)) now.Add(x.SourceAppUserModelId);
+            if (playing != null) foreach (var a in now) if (!playing.Contains(a)) fresh = a;
+            if (fresh != null) foreach (var x in list) if (x.SourceAppUserModelId != fresh && now.Contains(x.SourceAppUserModelId)) { Get(x.TryPauseAsync()); now.Remove(x.SourceAppUserModelId); } playing = now;
         }
 
         Song Read(GlobalSystemMediaTransportControlsSession s)
