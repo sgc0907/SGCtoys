@@ -28,9 +28,14 @@ namespace SGCtoys
         public void Start()
         {
             Real = FindReal(IntPtr.Zero); var c = new WC { proc = proc, name = Cls }; RegisterClassW(ref c); me = CreateWindowExW(0x08000088, Cls, "", 0x82000000, 0, 0, 0, 0, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero); if (me == IntPtr.Zero) return; ChangeWindowMessageFilterEx(me, 0x4A, 1, IntPtr.Zero); Front();
-            SendNotifyMessageW((IntPtr)0xFFFF, RegisterWindowMessageW("TaskbarCreated"), IntPtr.Zero, IntPtr.Zero); // 앱들에게 아이콘을 다시 알려 달라고 한다
+        }
+        public void Call() // 자리를 다 잡은 뒤에 부른다. 가짜 창이 맨 앞에 있어야 아이콘이 이쪽으로 온다
+        {
+            Front(); SendNotifyMessageW((IntPtr)0xFFFF, RegisterWindowMessageW("TaskbarCreated"), IntPtr.Zero, IntPtr.Zero); // 앱들에게 아이콘을 다시 알려 달라고 한다
         }
         public void Front() { if (me != IntPtr.Zero) Wev.SetWindowPos(me, new IntPtr(-1), 0, 0, 0, 0, 0x13); }
+        // 자리 예약은 진짜 작업 표시줄이 직접 받아야 한다. 가짜 창을 거치면 함께 보낸 메모리를 탐색기가 열지 못한다
+        public void Straight(Action a) { Wev.SetWindowPos(me, new IntPtr(-2), 0, 0, 0, 0, 0x13); Wev.SetWindowPos(me, new IntPtr(1), 0, 0, 0, 0, 0x13); try { a(); } finally { Front(); } }
         public void Refind() { Real = FindReal(me); } // 탐색기가 다시 켜졌을 때
         public void Dispose() { if (me != IntPtr.Zero) { DestroyWindow(me); me = IntPtr.Zero; UnregisterClassW(Cls, IntPtr.Zero); } foreach (var i in Icons) if (i.Image != null) i.Image.Dispose(); Icons.Clear(); }
 
