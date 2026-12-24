@@ -56,6 +56,7 @@ namespace SGCtoys
             pages["record"] = BuildRecord;
             pages["song"] = BuildSong;
             pages["view"] = BuildView;
+            pages["play"] = BuildPlay;
 
             // Dock=Top은 나중에 추가한 것이 위로 가므로 역순으로 추가
             AddNav("lighting", "\uE781", "Lighting", null);
@@ -63,6 +64,7 @@ namespace SGCtoys
             AddNav("vpn", "\uE705", "JapanGate", () => Settings.Current.VpnEnabled && app.Vpn.State == VpnState.Connected);
             AddNav("lingo", "\uE8C1", "LingoDeck", () => Settings.Current.LingoEnabled);
             AddNav("view", "\uE91B", "ViewDeck", () => Settings.Current.ViewEnabled);
+            AddNav("play", "\uE714", "PlayDeck", () => Settings.Current.PlayEnabled);
             AddNav("zip", "\uF012", "ZipDeck", () => Settings.Current.ZipEnabled);
             AddNav("record", "\uE714", "RecDeck", () => Settings.Current.RecordEnabled);
             AddNav("paste", "\uE722", "SnapClip·PasteDrop", () => Settings.Current.PasteImageEnabled || Settings.Current.CaptureEnabled);
@@ -324,6 +326,8 @@ namespace SGCtoys
 
             page.Controls.Add(ModuleCard("\uE91B", "ViewDeck", "그림을 넘겨 보고 90도 돌려 저장하는 이미지 뷰어 (꿀뷰 대체)",
                 () => Settings.Current.ViewEnabled, v => Settings.Current.ViewEnabled = v));
+            page.Controls.Add(ModuleCard("\uE714", "PlayDeck", "찍은 지점으로 정확히 가고 90도 돌려 저장하는 동영상 플레이어 (팟플레이어 대체)",
+                () => Settings.Current.PlayEnabled, v => Settings.Current.PlayEnabled = v));
             page.Controls.Add(ModuleCard("\uF012", "ZipDeck", "탐색기 우클릭으로 압축하고 풀기, 압축 파일 안 보기 (반디집 대체)",
                 () => Settings.Current.ZipEnabled, v => Settings.Current.ZipEnabled = v));
             page.Controls.Add(ModuleCard("\uE714", "RecDeck", "화면 영역·창·모니터를 소리와 함께 mp4로 녹화 (반디캠 대체)",
