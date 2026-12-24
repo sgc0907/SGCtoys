@@ -63,9 +63,14 @@ namespace SGCtoys
             dark = !light; accent = OsdTheme.Current().Fill;
             glass = clear && !SystemInformation.HighContrast; int v = 1; Native.DwmSetWindowAttribute(Handle, 3, ref v, 4); // 창 여닫는 기본 움직임은 끄고 직접 나타나게 한다
         }
+        // 유리를 맑게 해 두면 테마보다 뒤 화면의 밝기가 글자를 좌우한다. 판이 어두워 보일 자리면 어두운 유리와 흰 글자로 연다
+        void Suit()
+        {
+            if (!GlassLook.Bare) return; float l = back.Light(new RectangleF(M, M, W, fh - 2 * M)), k = GlassLook.Keep(.24f) * (1 - .30f * GlassLook.Past); bool now = dark ? l * k + 28 * (1 - k) < 140 : l * k + 247 * (1 - k) < 150; if (now == dark) return; dark = now; accent = OsdTheme.AccentFor(!dark);
+        }
         public void Open()
         {
-            Theme(); FindApps.Refresh(); var a = Screen.FromPoint(Cursor.Position).WorkingArea; moved = false; note = null; found = new List<FindItem>(); total = -2; mode = 0; box.Text = ""; Location = new Point(a.X + (a.Width - fw) / 2, a.Y + (int)(a.Height * 0.2) - M); roll.Set(0); push.Set(0); hit = null; for (int k = 0; k < 3; k++) lit[k].Set(0); try { bool gone = Ghost.Kill(); if (glass && (gone || Environment.TickCount - closedAt < 60)) { DwmFlush(); if (gone) DwmFlush(); } if (glass) back.Take(Bounds, s); else back.Clear(); } catch (Exception) { back.Clear(); } plateOld = true; pillText = null; Search(); lastMouse = Cursor.Position;
+            Theme(); FindApps.Refresh(); var a = Screen.FromPoint(Cursor.Position).WorkingArea; moved = false; note = null; found = new List<FindItem>(); total = -2; mode = 0; box.Text = ""; Location = new Point(a.X + (a.Width - fw) / 2, a.Y + (int)(a.Height * 0.2) - M); roll.Set(0); push.Set(0); hit = null; for (int k = 0; k < 3; k++) lit[k].Set(0); try { bool gone = Ghost.Kill(); if (glass && (gone || Environment.TickCount - closedAt < 60)) { DwmFlush(); if (gone) DwmFlush(); } if (glass) { back.Take(Bounds, s); Suit(); } else back.Clear(); } catch (Exception) { back.Clear(); } plateOld = true; pillText = null; Search(); lastMouse = Cursor.Position;
             opened++; openedAt = Environment.TickCount; again = false; show.Set(0); show.T = 1; grow.Set(PanelH); Paint1(); hold = true; Show(); Win.Activate(Handle); Activate(); box.Focus(); hold = false; caret = true; blink.Start(); Animate();
         }
         protected override void OnActivated(EventArgs e) { base.OnActivated(e); box.Focus(); } protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); box.Focus(); } // 글자는 늘 입력칸으로

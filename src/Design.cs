@@ -239,7 +239,7 @@ namespace SGCtoys
             if (face == null || made != bounds || tint != t.Background)
             {
                 if (face != null) face.Dispose(); int w = bounds.Width, h = bounds.Height; var px = new int[w * h]; int ox = bounds.X - area.X, oy = bounds.Y - area.Y; bool dark = t.Background.GetBrightness() < .5f;
-                glass.Draw(px, w, h, ox, oy, new[] { new GlassPane { R = new RectangleF(ox, oy, w, h), Rad = 8 * s, Band = 12 * s, Bend = 12 * s, Keep = dark ? .34f : .30f, Rim = dark ? .22f : .40f, Tint = t.Background, Read = true } }, s); for (int i = 0; i < px.Length; i++) if ((px[i] >> 24 & 255) < 250) px[i] = t.Background.ToArgb();
+                glass.Draw(px, w, h, ox, oy, new[] { new GlassPane { R = new RectangleF(ox, oy, w, h), Rad = 8 * s, Band = 12 * s, Bend = 12 * s, Keep = dark ? .34f : .30f, Rim = dark ? .22f : .40f, Tint = t.Background, Read = true, Fixed = true } }, s); for (int i = 0; i < px.Length; i++) if ((px[i] >> 24 & 255) < 250) px[i] = t.Background.ToArgb();
                 face = new Bitmap(w, h, PixelFormat.Format32bppRgb); var l = face.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.WriteOnly, PixelFormat.Format32bppRgb); Marshal.Copy(px, 0, l.Scan0, px.Length); face.UnlockBits(l); made = bounds; tint = t.Background;
             }
             var m = g.InterpolationMode; g.InterpolationMode = InterpolationMode.NearestNeighbor; g.DrawImage(face, 0, 0, bounds.Width, bounds.Height); g.InterpolationMode = m;

@@ -102,12 +102,12 @@ namespace SGCtoys
         public void Put(Rectangle r) { if (Move(r)) Render(); }
         void Render()
         {
-            if (!Alive) return; float s = u.S, h = at.Height - 6 * s; bool mid = Settings.Current.SongBarsCentered;
+            if (!Alive) return; float s = u.S, h = at.Height - (Parent2 == IntPtr.Zero ? 16 : 6) * s; bool mid = Settings.Current.SongBarsCentered;
             var bmp = new Bitmap(at.Width, at.Height, System.Drawing.Imaging.PixelFormat.Format32bppPArgb); // Blit이 갖고 정리한다
             {
-                using (var g = Graphics.FromImage(bmp)) using (var b = new SolidBrush(u.Theme.Fill))
+                using (var g = Graphics.FromImage(bmp)) using (var b = new SolidBrush(Parent2 == IntPtr.Zero && DockModule.SongInk != 0 ? Color.FromArgb(215, Color.FromArgb(DockModule.SongInk)) : u.Theme.Fill))
                 {
-                    g.SmoothingMode = SmoothingMode.AntiAlias; for (int i = 0; i < Level.Length; i++) { float z = Math.Max(3 * s, h * Level[i]); Ui.FillPill(g, b, new RectangleF((1 + i * 5) * s, mid ? (at.Height - z) / 2 : at.Height - 3 * s - z, 3 * s, z)); }
+                    g.SmoothingMode = SmoothingMode.AntiAlias; for (int i = 0; i < Level.Length; i++) { float z = Math.Max(3 * s, h * Level[i]); Ui.FillPill(g, b, new RectangleF((1 + i * 5) * s, mid ? (at.Height - z) / 2 : at.Height - (Parent2 == IntPtr.Zero ? 8 : 3) * s - z, 3 * s, z)); }
                 }
                 Blit(bmp);
             }

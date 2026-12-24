@@ -9,7 +9,7 @@ using System.Threading.Tasks;
 
 namespace SGCtoys
 {
-    class GlassPane { public RectangleF R; public float Rad, Band, Bend, Keep, Rim, Shade; public bool Read, Free; public Color Tint; } // Band 휘는 테두리 폭, Bend 휘는 거리, Keep 뒤 화면이 남는 비율, Rim 반짝임, Shade 그림자, Read 작은 글자가 읽히게 밝기를 더 묶기, Free 배경에 맞춰 글자색을 바꾸는 판이라 끝까지 맑아도 된다
+    class GlassPane { public RectangleF R; public float Rad, Band, Bend, Keep, Rim, Shade; public bool Read, Free, Fixed; public Color Tint; } // Band 휘는 테두리 폭, Bend 휘는 거리, Keep 뒤 화면이 남는 비율, Rim 반짝임, Shade 그림자, Read 작은 글자가 읽히게 밝기를 더 묶기, Free 배경에 맞춰 글자색을 바꾸는 판이라 끝까지 맑아도 된다, Fixed 글자색이 테마로 정해진 판이라 많이 맑아지면 안 된다
 
     class Glass
     {
@@ -27,6 +27,10 @@ namespace SGCtoys
         public void Use(int[] px, int w, int h, float s)
         {
             this.w = w; this.h = h; hw = (w + 1) / 2; hh = (h + 1) / 2; near = Half(px, w, h, hw, hh, near); qw = (hw + 1) / 2; qh = (hh + 1) / 2; far = Half(near, hw, hh, qw, qh, far); int a = Math.Max(1, (int)Math.Round(1 * s)), b = Math.Max(2, (int)Math.Round(4 * s)); float blur = GlassLook.Blur; if (blur > 1) { b = (int)(b * (1 + (blur - 1) * 4)); a = (int)Math.Ceiling(a * (1 + (blur - 1) * 4)); } if (blur < .5f) { if (raw == null || raw.Length != w * h) raw = new int[w * h]; Array.Copy(px, raw, w * h); } else raw = null; for (int i = 0; i < 2; i++) Box(near, hw, hh, a); for (int i = 0; i < 3; i++) Box(far, qw, qh, b);
+        }
+        public float Light(RectangleF r) // 그 자리의 평균 밝기 (0~255)
+        {
+            if (far == null) return 128; int x0 = Math.Max(0, (int)r.X / 4), x1 = Math.Min(qw, (int)r.Right / 4), y0 = Math.Max(0, (int)r.Y / 4), y1 = Math.Min(qh, (int)r.Bottom / 4), n = 0; long t = 0; for (int y = y0; y < y1; y += 2) for (int x = x0; x < x1; x += 2) { int c = far[y * qw + x]; t += (c >> 16 & 255) * 3 + (c >> 8 & 255) * 6 + (c & 255); n += 10; } return n == 0 ? 128 : t / (float)n;
         }
         static int[] Half(int[] a, int w, int h, int nw, int nh, int[] o)
         {
@@ -74,7 +78,7 @@ namespace SGCtoys
                 }
             foreach (var g in panes)
             {
-                var look = new Look { G = g, Body = g.Tint.A / 255f, Keep = GlassLook.Keep(g.Keep) * (g.Free ? 1 : .92f + .08f * (1 - GlassLook.Past)), Pull = g.Free ? GlassLook.Pull : Math.Max(.6f, GlassLook.Pull), Rich = GlassLook.Rich }; float rim = g.Keep > 0 ? GlassLook.Rim(g.Rim) : g.Rim, blur = GlassLook.Blur, bend = GlassLook.Bend(g.Bend); look.Sharp = Math.Max(0, Math.Min(1, (1 - blur) * 2)); look.Bare = raw == null ? 0 : Math.Max(0, 1 - blur * 2);
+                var look = new Look { G = g, Body = g.Tint.A / 255f, Keep = g.Fixed ? Math.Min(GlassLook.Keep(g.Keep), .45f) : GlassLook.Keep(g.Keep) * (g.Free ? 1 : 1 - .30f * GlassLook.Past), Even = Math.Max(0, 1 - 3 * GlassLook.Past), Pull = g.Free ? GlassLook.Pull : .85f, Rich = GlassLook.Rich }; float rim = g.Keep > 0 ? GlassLook.Rim(g.Rim) : g.Rim, blur = g.Free ? GlassLook.Blur : Math.Max(1, GlassLook.Blur), bend = GlassLook.Bend(g.Bend); /*글자가 많은 판은 뒤 글씨와 겹쳐 보이지 않게 원래만큼은 흐리게*/ look.Sharp = Math.Max(0, Math.Min(1, (1 - blur) * 2)); look.Bare = raw == null ? 0 : Math.Max(0, 1 - blur * 2);
                 int y0 = Math.Max(0, (int)g.R.Top - oy - 1), y1 = Math.Min(dh, (int)Math.Ceiling(g.R.Bottom) - oy + 1), x0 = Math.Max(0, (int)g.R.Left - ox - 1), x1 = Math.Min(dw, (int)Math.Ceiling(g.R.Right) - ox + 1); float inset = Math.Max(g.Band, g.Rad); if (y1 <= y0 || x1 <= x0) continue;
                 // 휘지 않는 안쪽. 화면 밖을 읽지 않게 한 점씩 여유를 둔다
                 int ix0 = Math.Max(x0, (int)Math.Ceiling(Math.Max(4, g.R.Left + inset)) - ox), ix1 = Math.Min(x1, (int)Math.Min(w - 6, g.R.Right - inset) - ox), iy0 = Math.Max(y0, (int)Math.Ceiling(Math.Max(4, g.R.Top + g.Band)) - oy), iy1 = Math.Min(y1, (int)Math.Min(h - 6, g.R.Bottom - g.Band) - oy); if (near == null || ix1 <= ix0 || iy1 <= iy0) { ix0 = ix1 = x1; iy0 = iy1 = y1; }
@@ -97,7 +101,7 @@ namespace SGCtoys
             }
         }
         struct Bent { public int X; public float Sx, Sy, Ex, Ey, T, Cov, V; } class Lens { public string Key; public Bent[][] Rows; } readonly List<Lens> lenses = new List<Lens>(); // 가장자리에서 빛이 휘는 자리. 모양이 같으면 다시 셈하지 않는다
-        struct Look { public GlassPane G; public float Body, Keep, Pull, Rich, Sharp, Bare; }
+        struct Look { public GlassPane G; public float Body, Keep, Pull, Rich, Sharp, Bare, Even; } // Even 가장자리를 안쪽보다 맑게 하는 정도. 맑은 유리에서는 0이라야 안쪽에 막이 한 겹 더 있는 것처럼 보이지 않는다
         static void Put(int[] dst, int i, float R, float G, float B, float a)
         {
             R = R < 0 ? 0 : R > 255 ? 255 : R; G = G < 0 ? 0 : G > 255 ? 255 : G; B = B < 0 ? 0 : B > 255 ? 255 : B; if (a >= 1) { dst[i] = unchecked((int)0xFF000000) | (int)R << 16 | (int)G << 8 | (int)B; return; } int old = dst[i]; float inv = 1 - a; int A = (int)(a * 255 + (old >> 24 & 255) * inv + .5f), r1 = (int)(R * a + (old >> 16 & 255) * inv), g1 = (int)(G * a + (old >> 8 & 255) * inv), b1 = (int)(B * a + (old & 255) * inv); if (A > 255) A = 255; dst[i] = A << 24 | Math.Min(r1, A) << 16 | Math.Min(g1, A) << 8 | Math.Min(b1, A);
@@ -109,10 +113,10 @@ namespace SGCtoys
                 float R, G, B; if (near == null) { R = k.G.Tint.R; G = k.G.Tint.G; B = k.G.Tint.B; }
                 else
                 {
-                    Get3(far, qw, qh, b.Sx / 4 - .5f, b.Sy / 4 - .5f, out R, out G, out B); float m = Math.Max(k.Sharp, b.T * .85f), sx = b.Sx, sy = b.Sy, ex = b.Ex, ey = b.Ey;
+                    Get3(far, qw, qh, b.Sx / 4 - .5f, b.Sy / 4 - .5f, out R, out G, out B); float m = Math.Max(k.Sharp, b.T * b.T * .85f), sx = b.Sx, sy = b.Sy, ex = b.Ex, ey = b.Ey;
                     if (m > 0) { R += (Get(near, hw, hh, (sx - ex) / 2 - .5f, (sy - ey) / 2 - .5f, 16) - R) * m; G += (Get(near, hw, hh, sx / 2 - .5f, sy / 2 - .5f, 8) - G) * m; B += (Get(near, hw, hh, (sx + ex) / 2 - .5f, (sy + ey) / 2 - .5f, 0) - B) * m; }
                     if (k.Bare > 0) { R += (Get(raw, w, h, sx - ex - .5f, sy - ey - .5f, 16) - R) * k.Bare; G += (Get(raw, w, h, sx - .5f, sy - .5f, 8) - G) * k.Bare; B += (Get(raw, w, h, sx + ex - .5f, sy + ey - .5f, 0) - B) * k.Bare; } // 흐림을 끝까지 내리면 원래 화면 그대로
-                    Tone(ref R, ref G, ref B, k.G, k.Keep * (1 + b.T * .35f), k.Rich, k.Pull);
+                    Tone(ref R, ref G, ref B, k.G, k.Keep * (1 + b.T * .35f * k.Even), k.Rich, k.Pull);
                 }
                 Put(dst, line + b.X, R + b.V, G + b.V, B + b.V, b.Cov * k.Body);
             }

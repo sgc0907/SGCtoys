@@ -47,11 +47,11 @@ namespace SGCtoys
         public SongUi()
         {
             var h = inv.Handle; using (var g = inv.CreateGraphics()) S = g.DpiX / 96f;
-            flyout = new SongFlyout(this); check.Tick += delegate { Relayout(); if (Settings.Current.SongWidgetProgress && widget != null && Now != null && Now.Playing) widget.Render(); }; check.Start(); Reader = new SongReader(s => Post(() => Update(s))); Relayout();
+            DockModule.SongInked = () => Post(Redraw); flyout = new SongFlyout(this); check.Tick += delegate { Relayout(); if (Settings.Current.SongWidgetProgress && widget != null && Now != null && Now.Playing) widget.Render(); }; check.Start(); Reader = new SongReader(s => Post(() => Update(s))); Relayout();
         }
         public void Post(Action a) { try { inv.BeginInvoke(a); } catch (InvalidOperationException) { } }
         public void Quit() { Context.ExitThread(); }
-        public void Dispose() { DockModule.SongWindows = new IntPtr[0]; if (SgcApp.Instance != null && SgcApp.Instance.Dock != null) Sink(SgcApp.Instance.Dock); Reader.Stop(); check.Dispose(); if (widget != null) widget.Dispose(); if (bars != null) bars.Dispose(); flyout.Dispose(); inv.Dispose(); }
+        public void Dispose() { DockModule.SongInked = null; DockModule.SongWindows = new IntPtr[0]; if (SgcApp.Instance != null && SgcApp.Instance.Dock != null) Sink(SgcApp.Instance.Dock); Reader.Stop(); check.Dispose(); if (widget != null) widget.Dispose(); if (bars != null) bars.Dispose(); flyout.Dispose(); inv.Dispose(); }
 
         void Update(Song s)
         {
@@ -84,7 +84,7 @@ namespace SGCtoys
         // 독 옆의 곡 정보가 올라오고 내려가는 동안: 유리판이 그림을 받아 같이 움직인다
         bool up; int turn;
         void Faces(DockModule dock) { var l = new System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<Rectangle, Bitmap>>(); foreach (var c in new TaskbarChild[] { widget, bars }) { var b = c == null ? null : c.Face(); if (b != null) l.Add(new System.Collections.Generic.KeyValuePair<Rectangle, Bitmap>(c.At, b)); } if (l.Count > 0) dock.SongFaces(l); }
-        void Rise(DockModule dock, Rectangle r) { if (up) { dock.Song(r, false, null); return; } up = true; int t = ++turn; TaskbarChild.Veil = () => Faces(dock); dock.Song(r, true, () => Post(() => { if (t != turn) return; TaskbarChild.Veil = null; if (widget != null) widget.Reveal(); if (bars != null) bars.Reveal(); dock.SongFaces(null); })); }
+        void Rise(DockModule dock, Rectangle r) { if (up) { dock.Song(r, false, null); return; } up = true; int t = ++turn; TaskbarChild.Veil = () => Faces(dock); dock.Song(r, true, () => Post(() => { if (t != turn) return; TaskbarChild.Veil = null; if (widget != null) widget.Reveal(); if (bars != null) bars.Reveal(); Wev.DwmFlush(); Wev.DwmFlush(); /*진짜 창이 화면에 나온 뒤에 그림을 치워야 깜빡이지 않는다*/ dock.SongFaces(null); })); }
         void Sink(DockModule dock) { if (!up) return; up = false; turn++; Faces(dock); TaskbarChild.Veil = null; dock.Song(Rectangle.Empty, false, null); }
 
         // 시작 버튼 옆 빈자리에 위젯을 맞춘다. 탐색기가 다시 켜지면 새 작업 표시줄에 다시 넣는다
@@ -93,7 +93,7 @@ namespace SGCtoys
             Theme = OsdTheme.Current(); if (Stay && !flyout.Visible) flyout.Open(3000); var c = Settings.Current; var dock = SgcApp.Instance == null ? null : SgcApp.Instance.Dock; bool free = dock != null && dock.Enabled && TestPlace == null; var tb = free ? IntPtr.Zero : FindWindow("Shell_TrayWnd", null); RECT r; bool want = c.SongWidget && !(c.SongHidePaused && Now != null && !Now.Playing && DateTime.UtcNow > pausedAt.AddSeconds(10)), wantBars = c.SongBars && Now != null && Now.Playing && !FullScreen(); bool show = Now != null && (want || wantBars) && tb != IntPtr.Zero && !Other(); Rectangle at = Rectangle.Empty, ab = Rectangle.Empty;
             if (free) // DockBar를 쓸 때: 독 왼쪽 빈자리에 같은 유리판을 깔고 그 위에
             {
-                var room = dock.SongArea(); int bw = c.SongBars ? SongBars.WidthAt(S) : 0, bg = bw > 0 && c.SongWidget ? (int)(8 * S) : 0, h = (int)(40 * S), pad = (int)(12 * S), w = Math.Min(c.SongWidget ? (int)(300 * S) : 0, room.Width - 2 * pad - bg - bw); show = Now != null && (want || wantBars) && !room.IsEmpty && w >= (c.SongWidget ? (int)(160 * S) : 0);
+                var room = dock.SongArea(); int bw = c.SongBars ? SongBars.WidthAt(S) : 0, bg = bw > 0 && c.SongWidget ? (int)(8 * S) : 0, h = (int)(48 * S), pad = (int)(Math.Max(6, Math.Min(16, c.DockPad)) * S), w = Math.Min(c.SongWidget ? (int)(316 * S) : 0, room.Width - 2 * pad - bg - bw); show = Now != null && (want || wantBars) && !room.IsEmpty && w >= (c.SongWidget ? (int)(160 * S) : 0);
                 if (show) { at = new Rectangle(room.X + pad, room.Y + (room.Height - h) / 2, w, h); ab = new Rectangle(want ? at.Right + bg : at.X, at.Y, bw, h); } var pane = show ? new Rectangle(room.X, room.Y, 2 * pad + (want ? w : 0) + (wantBars ? bw : 0) + (want && wantBars ? bg : 0), room.Height) : Rectangle.Empty; if (show) Rise(dock, pane); else Sink(dock);
             }
             else if (Off() && show && GetWindowRect(tb, out r))
@@ -109,7 +109,7 @@ namespace SGCtoys
             if (bars != null && (!show || !wantBars || bars.Parent2 != tb || !bars.Alive)) { bars.Dispose(); bars = null; }
             if (show && want) { if (widget == null) widget = new SongWidget(this, tb, at); widget.Buddy = bars == null ? IntPtr.Zero : bars.Handle; widget.Put(at); }
             if (show && wantBars) { if (bars == null) bars = new SongBars(this, tb, ab); bars.Buddy = widget == null ? IntPtr.Zero : widget.Handle; bars.Put(ab); }
-            if (TaskbarChild.Veil != null) TaskbarChild.Veil(); var sw = new System.Collections.Generic.List<IntPtr>(); if (free && widget != null) sw.Add(widget.Handle); if (free && bars != null) sw.Add(bars.Handle); DockModule.SongWindows = sw.ToArray();
+            if (TaskbarChild.Veil != null) TaskbarChild.Veil(); var sw = new System.Collections.Generic.List<IntPtr>(); if (free && widget != null) sw.Add(widget.Handle); if (free && bars != null) sw.Add(bars.Handle); var had = DockModule.SongWindows; bool other = had.Length != sw.Count; for (int i = 0; !other && i < had.Length; i++) other = had[i] != sw[i]; if (other) { DockModule.SongWindows = sw.ToArray(); if (free) dock.SongSeen(); }
         }
         bool Off() { if (up) { up = false; turn++; TaskbarChild.Veil = null; } return true; } // 독이 꺼지면 원래 작업 표시줄 안으로
         // 시작 버튼과 맨 왼쪽 앱 버튼의 자리 (창 크기로는 실제 버튼 위치를 알 수 없다)
@@ -154,6 +154,17 @@ namespace SGCtoys
         {
             using (var f = new Font(Ui.IconFontName, px, GraphicsUnit.Pixel)) using (var b = new SolidBrush(c)) using (var sf = new StringFormat(StringFormat.GenericTypographic) { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap | StringFormatFlags.NoClip }) g.DrawString(s, f, b, new RectangleF(r.X - r.Width, r.Y - r.Height, r.Width * 3, r.Height * 3), sf);
         }
+        // 유리 위의 한 줄. 넘치면 …로 자르지 않고 끝을 흐려서 사라지게 한다. 넘친 길이를 돌려준다
+        static readonly FontFamily medium = FindMedium(); static FontFamily FindMedium() { try { return new FontFamily("Noto Sans KR Medium"); } catch (ArgumentException) { return null; } }
+        public static float Line(Graphics g, string s, RectangleF r, float px, bool strong, Color c, float off, float fade)
+        {
+            using (var f = strong && medium != null ? new Font(medium, px, GraphicsUnit.Pixel) : new Font(OsdTheme.TextFontName, px, GraphicsUnit.Pixel)) using (var sf = new StringFormat(StringFormat.GenericTypographic) { LineAlignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap | StringFormatFlags.NoClip })
+            {
+                float w = g.MeasureString(s, f, 10000, sf).Width, over = w - r.Width; if (over <= 0) { using (var b = new SolidBrush(c)) g.DrawString(s, f, b, r, sf); return 0; }
+                float q = Math.Min(.4f, fade / r.Width), left = Math.Min(1, off / fade), right = Math.Min(1, (over - off) / fade); Func<float, Color> A = k => Color.FromArgb((int)(c.A * Math.Max(0, Math.Min(1, k))), c);
+                using (var b = new LinearGradientBrush(new RectangleF(r.X - 1, r.Y, r.Width + 2, r.Height), c, c, 0f)) { b.InterpolationColors = new ColorBlend { Positions = new[] { 0, q, 1 - q, 1 }, Colors = new[] { A(1 - left), c, c, A(1 - right) } }; b.WrapMode = WrapMode.TileFlipX; var st = g.Save(); g.SetClip(r); g.DrawString(s, f, b, new RectangleF(r.X - off, r.Y, w + 4, r.Height), sf); g.Restore(st); } return over;
+            }
+        }
         public static void Text(Graphics g, string s, RectangleF r, float px, FontStyle st, Color c, StringAlignment al)
         {
             using (var f = new Font(OsdTheme.TextFontName, px, st, GraphicsUnit.Pixel)) using (var b = new SolidBrush(c)) using (var sf = new StringFormat { Alignment = al, LineAlignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap, Trimming = StringTrimming.EllipsisCharacter }) g.DrawString(s, f, b, r, sf);
@@ -172,10 +183,10 @@ namespace SGCtoys
         public SongWidget(SongUi u, IntPtr parent, Rectangle at) : base(parent, at, false)
         {
             this.u = u;
-            roll.Tick += delegate { Roll(); };
-            Render();
+            roll.Tick += delegate { Roll(); }; for (int i = 0; i < 4; i++) { glow[i] = new Spring(); push[i] = new Spring(); } beat.Tick += delegate { Beat(); };
+            Render(); Stir();
         }
-        public override void Dispose() { roll.Dispose(); base.Dispose(); }
+        public override void Dispose() { roll.Dispose(); beat.Dispose(); if (still != null) still.Dispose(); if (disc != null) disc.Dispose(); if (sheen != null) sheen.Dispose(); base.Dispose(); }
         // 긴 제목 흐르기: 끝까지 갔다가 잠깐 쉬고 처음으로 (곡이 바뀌거나 마우스를 올렸을 때 한 번)
         readonly System.Windows.Forms.Timer roll = new System.Windows.Forms.Timer { Interval = 33 }; float off, over; DateTime rollAt, endAt;
         public void StartScroll(int delay) { off = 0; endAt = DateTime.MaxValue; if (!Settings.Current.SongWidgetScroll || !Alive) { roll.Stop(); return; } rollAt = DateTime.UtcNow.AddMilliseconds(delay); roll.Start(); }
@@ -190,11 +201,72 @@ namespace SGCtoys
             string k = Ui.TaskbarIsLight().ToString(); if (size || k != look) { look = k; Render(); }
         }
         string look;
-        RectangleF Btn(int i) { float z = 26 * u.S; return new RectangleF(at.Width - (3 - i) * (z + u.S) - 5 * u.S, (at.Height - z) / 2, z, z); }
+        RectangleF Btn(int i) { if (Bare) { float q = (i == 1 ? 36 : 32) * u.S, cx = at.Width - (i == 2 ? 16 : i == 1 ? 51 : 86) * u.S; return new RectangleF(cx - q / 2, (at.Height - q) / 2, q, q); } float z = 26 * u.S; return new RectangleF(at.Width - (3 - i) * (z + u.S) - 5 * u.S, (at.Height - z) / 2, z, z); }
+
+        // ---- 독 옆: 판을 깔지 않고 독의 유리 위에 바로 놓는다. 글자색은 유리가 고른 색을 따른다 ----
+        bool Bare { get { return Parent2 == IntPtr.Zero; } }
+        readonly Spring[] glow = new Spring[4], push = new Spring[4]; readonly System.Windows.Forms.Timer beat = new System.Windows.Forms.Timer { Interval = 31 }; readonly System.Diagnostics.Stopwatch clock = new System.Diagnostics.Stopwatch(); readonly Spring turn = new Spring(); float angle; Bitmap disc, sheen; object discOf; int discPx;
+        const float Speed = 50; // 재생 중에 1초에 도는 각도. 멈추면 관성으로 천천히 선다
+        void Stir()
+        {
+            if (!Bare || u.Now == null) return; for (int i = 0; i < 4; i++) { glow[i].T = hot == i && (i == 0 || Can(i)) ? 1 : 0; push[i].T = down == i && hot == i ? 1 : 0; } turn.T = u.Now.Playing ? Speed : 0;
+            if (Motion.Calm) { turn.Set(0); for (int i = 0; i < 4; i++) { glow[i].Set(glow[i].T); push[i].Set(push[i].T); } return; } if (!beat.Enabled && Busy()) { clock.Restart(); beat.Interval = Fast() ? 15 : 31; beat.Start(); }
+        }
+        bool Can(int b) { var n = u.Now; return n != null && (b == 1 ? n.CanPrev : b == 3 ? n.CanNext : true); }
+        bool Fast() { for (int i = 0; i < 4; i++) if (!glow[i].Still || !push[i].Still) return true; return false; } bool Busy() { return turn.X != 0 || turn.T != 0 || Fast(); }
+        void Beat()
+        {
+            float dt = Math.Min(.1f, (float)clock.Elapsed.TotalSeconds); clock.Restart(); turn.Step(dt, turn.T > 0 ? .7f : 1.6f, .3f); angle = (angle + turn.X * dt) % 360; for (int i = 0; i < 4; i++) { glow[i].Step(dt, .16f, .01f); push[i].Step(dt, push[i].T > 0 ? .10f : .24f, .01f); }
+            int want = Fast() ? 15 : 31; if (beat.Interval != want) beat.Interval = want; if (!Busy()) beat.Stop(); if (u.Now != null && Alive) RenderBare(u.Now);
+        }
+        // CD 한 장: 앨범 그림을 동그랗게 자르고 가운데를 뚫는다. 빛 반사는 따로 두어 판이 돌아도 제자리에 있다
+        void MakeDisc(int px, Color ink)
+        {
+            if (disc != null && discOf == (object)u.Art && discPx == px) return; if (disc != null) disc.Dispose(); if (sheen != null) sheen.Dispose(); discOf = u.Art; discPx = px; int z = px * 2; float c = z / 2f, R = c - 2, hub = R * .30f, hole = R * .13f;
+            disc = new Bitmap(z, z, System.Drawing.Imaging.PixelFormat.Format32bppPArgb); using (var g = Graphics.FromImage(disc)) using (var p = new GraphicsPath())
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias; g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.PixelOffsetMode = PixelOffsetMode.HighQuality; p.AddEllipse(c - R, c - R, R * 2, R * 2); p.AddEllipse(c - hole, c - hole, hole * 2, hole * 2);
+                if (u.Art != null) { float k = Math.Max(R * 2 / u.Art.Width, R * 2 / u.Art.Height), aw = u.Art.Width * k, ah = u.Art.Height * k; using (var full = new Bitmap(z, z)) { using (var q = Graphics.FromImage(full)) { q.InterpolationMode = InterpolationMode.HighQualityBicubic; q.PixelOffsetMode = PixelOffsetMode.HighQuality; q.DrawImage(u.Art, c - aw / 2, c - ah / 2, aw, ah); } using (var tb = new TextureBrush(full)) g.FillPath(tb, p); } }
+                else using (var b = new LinearGradientBrush(new Rectangle(0, 0, z, z), Color.FromArgb(214, 218, 228), Color.FromArgb(150, 156, 170), 45f)) g.FillPath(b, p);
+                using (var ring = new GraphicsPath()) using (var b = new SolidBrush(Color.FromArgb(120, 245, 246, 250))) { ring.AddEllipse(c - hub, c - hub, hub * 2, hub * 2); ring.AddEllipse(c - hole, c - hole, hole * 2, hole * 2); g.FillPath(b, ring); }
+                using (var e = new Pen(Color.FromArgb(110, 255, 255, 255), 1.5f)) { g.DrawEllipse(e, c - hub, c - hub, hub * 2, hub * 2); g.DrawEllipse(e, c - hole, c - hole, hole * 2, hole * 2); }
+            }
+            sheen = new Bitmap(px, px, System.Drawing.Imaging.PixelFormat.Format32bppArgb); float m = px / 2f, r1 = m - 1; for (int y = 0; y < px; y++) for (int x = 0; x < px; x++)
+                {
+                    float dx = x + .5f - m, dy = y + .5f - m, d = (float)Math.Sqrt(dx * dx + dy * dy), cov = Math.Max(0, Math.Min(1, r1 - d + .5f)) * Math.Max(0, Math.Min(1, d - r1 * .13f + .5f)); if (cov <= 0) continue; double t = Math.Atan2(dy, dx) + Math.PI * .27, w = Math.Pow(Math.Abs(Math.Cos(t)), 22), q = Math.Pow(Math.Abs(Math.Cos(t - .30)), 30); float edge = Math.Max(0, 1 - Math.Abs(r1 - .7f - d)) * .38f;
+                    double a = Math.Min(1, w * .42 + q * .16 + edge) * cov; int hue = (int)(40 * q); sheen.SetPixel(x, y, Color.FromArgb((int)(a * 255), 255 - hue, 255 - hue / 3, 255)); // 무지갯빛은 아주 조금만
+                }
+        }
+        // CD 말고는 가만히 있으니 바뀔 때만 새로 그려 두고, 도는 동안에는 이 그림 위에 CD만 얹는다
+        Bitmap still; string stillKey;
+        void Still1(Song n, float s, Color ink, int px)
+        {
+            var key = new System.Text.StringBuilder(n.Title).Append('\n').Append(n.Artist).Append('\n').Append(ink.ToArgb()).Append(' ').Append(at.Width).Append(' ').Append(at.Height).Append(' ').Append(s).Append(' ').Append(off).Append(' ').Append(Math.Max(0, over) > 0).Append(n.Playing).Append(Can(1)).Append(Can(3)).Append(Settings.Current.SongWidgetScroll); for (int i = 1; i < 4; i++) key.Append(' ').Append(glow[i].X).Append(' ').Append(push[i].X); if (Settings.Current.SongWidgetProgress && n.Length > TimeSpan.Zero) key.Append(" p").Append((int)(n.Now.TotalSeconds / n.Length.TotalSeconds * 180)); string k = key.ToString(); if (still != null && k == stillKey) return; stillKey = k;
+            if (still != null) still.Dispose(); still = new Bitmap(at.Width, at.Height, System.Drawing.Imaging.PixelFormat.Format32bppPArgb); using (var g = Graphics.FromImage(still))
+            {
+                g.Clear(Color.FromArgb(1, 0, 0, 0)); /*투명해 보여도 눌리게*/ g.SmoothingMode = SmoothingMode.AntiAlias; g.TextRenderingHint = TextRenderingHint.AntiAlias; g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                float x = px + 12 * s, w = Btn(0).X - x - 6 * s; bool two = n.Artist.Length > 0; over = SongUi.Line(g, n.Title, new RectangleF(x, two ? 4 * s : 0, w, two ? 21 * s : at.Height), 14 * s, true, ink, Settings.Current.SongWidgetScroll ? Math.Min(off, Math.Max(0, over)) : 0, 18 * s); if (two) SongUi.Line(g, n.Artist, new RectangleF(x, 25 * s, w, 18 * s), 12 * s, false, Color.FromArgb(185, ink), 0, 18 * s);
+                for (int i = 0; i < 3; i++)
+                {
+                    var b = Btn(i); float h = glow[i + 1].X, d = push[i + 1].X, e = 1 - .08f * d; if (h > .01f) using (var br = new SolidBrush(Color.FromArgb((int)(Math.Min(1, h) * (26 + 22 * d)), ink))) g.FillEllipse(br, b.X + b.Width * (1 - e) / 2, b.Y + b.Height * (1 - e) / 2, b.Width * e, b.Height * e);
+                    if (i == 1 && Settings.Current.SongWidgetProgress && n.Length > TimeSpan.Zero) { float v = (float)Math.Max(0, Math.Min(1, n.Now.TotalSeconds / n.Length.TotalSeconds)); var q = RectangleF.Inflate(b, -1.5f * s, -1.5f * s); using (var pen = new Pen(Color.FromArgb(46, ink), 2 * s)) g.DrawEllipse(pen, q); if (v > 0) using (var pen = new Pen(Color.FromArgb(230, ink), 2 * s) { StartCap = LineCap.Round, EndCap = LineCap.Round }) g.DrawArc(pen, q, -90, 360 * v); }
+                    SongUi.Glyph(g, i == 0 ? SongUi.Prev : i == 2 ? SongUi.Next : n.Playing ? SongUi.Pause : SongUi.Play, b, (i == 1 ? 18 : 14) * s * e, Can(i + 1) ? ink : Color.FromArgb(80, ink));
+                }
+            }
+        }
+        void RenderBare(Song n)
+        {
+            float s = u.S; int argb = DockModule.SongInk; Color ink = argb == 0 ? u.Theme.Text : Color.FromArgb(argb); int px = Math.Min(at.Height, (int)(48 * s)); MakeDisc(px, ink); Still1(n, s, ink, px); var bmp = still.Clone(new Rectangle(0, 0, still.Width, still.Height), still.PixelFormat); using (var g = Graphics.FromImage(bmp))
+            {
+                g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                float k = 1 - .05f * push[0].X + .02f * glow[0].X * (1 - push[0].X), cx = px / 2f, cy = at.Height / 2f, z = (px - 2 * s) * k; var st = g.Save(); g.TranslateTransform(cx, cy); g.InterpolationMode = InterpolationMode.HighQualityBilinear; g.RotateTransform(angle); g.DrawImage(disc, new RectangleF(-z / 2, -z / 2, z, z), new RectangleF(0, 0, disc.Width, disc.Height), GraphicsUnit.Pixel); g.Restore(st); g.DrawImage(sheen, new RectangleF(cx - z / 2, cy - z / 2, z, z), new RectangleF(0, 0, px, px), GraphicsUnit.Pixel);
+            }
+            Blit(bmp);
+        }
 
         public void Render()
         {
-            var n = u.Now; if (n == null || !Alive) return; float s = u.S; Color fg = u.Theme.Text;
+            var n = u.Now; if (n == null || !Alive) return; if (Bare) { RenderBare(n); Stir(); return; } float s = u.S; Color fg = u.Theme.Text;
             var bmp = new Bitmap(at.Width, at.Height, System.Drawing.Imaging.PixelFormat.Format32bppPArgb); // Blit이 갖고 정리한다
             {
                 using (var g = Graphics.FromImage(bmp)) using (var p = Ui.RoundRect(new RectangleF(0.5f, 0.5f, at.Width - 1, at.Height - 1), 6 * s))

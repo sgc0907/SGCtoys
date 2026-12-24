@@ -50,6 +50,13 @@ namespace SGCtoys
         }
         static string Clean(string n) { return n.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) ? n.Substring(0, n.Length - 4) : n; }
         static string AppName(string aumid) { foreach (var x in FindApps.All) if (x.Target != null && x.Target.EndsWith("\\" + aumid, StringComparison.OrdinalIgnoreCase)) return x.Title; return null; }
+        // Windows가 갖고 있는 기본 그림 (31 빈 휴지통, 32 찬 휴지통)
+        public static Bitmap Stock(int id, int px)
+        {
+            var i = new STOCK { size = Marshal.SizeOf(typeof(STOCK)) }; if (SHGetStockIconInfo(id, 0, ref i) != 0) return null; var h = new IntPtr[1]; uint n; if (PrivateExtractIconsW(i.path, i.index, 256, 256, h, out n, 1, 0) == 0 || h[0] == IntPtr.Zero) return null; try { using (var c = Icon.FromHandle(h[0])) return Even(c.ToBitmap(), px); } finally { DestroyIcon(h[0]); }
+        }
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct STOCK { public int size; public IntPtr icon; public int sys, index; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string path; } [DllImport("shell32.dll")] static extern int SHGetStockIconInfo(int id, uint f, ref STOCK i);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern uint PrivateExtractIconsW(string f, int i, int w, int h, IntPtr[] icons, out uint ids, uint n, uint fl); [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr h);
         static bool Mine(string path) { return Path.GetFileName(path).Equals("SGCtoys.exe", StringComparison.OrdinalIgnoreCase); }
         public static Bitmap Picture(string path, int px) { try { if (Mine(path)) using (var i = Ui.MakeAppIcon(true, px)) return Even(i.ToBitmap(), px); /*Windows는 예전 아이콘을 오래 기억한다*/ return Even(FindIcons.Shell(path, px), px); } catch (Exception) { return null; } }
         // 아이콘마다 다른 여백을 잘라 눈에 보이는 크기를 맞춘다. 꽉 찬 네모는 조금 작게

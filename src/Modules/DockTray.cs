@@ -11,7 +11,19 @@ using Microsoft.Win32;
 
 namespace SGCtoys
 {
-    class TrayIcon { public IntPtr Hwnd; public uint Id, Callback, Version, Pid; public Guid Guid; public Bitmap Image; public string Tip = "", Exe = ""; public bool Hidden, Shown, Plain; public Rectangle At; }
+    class TrayIcon { public IntPtr Hwnd; public uint Id, Callback, Version, Pid; public Guid Guid; public Bitmap Image; public string Tip = "", Exe = ""; public bool Hidden, Shown, Plain; public Rectangle At; float? hue;
+        public string File1 { get { return Path.GetFileName(Exe).ToLowerInvariant(); } } public string Key { get { return File1 + "|" + (Guid != Guid.Empty ? Guid.ToString() : Id.ToString()); } }
+        // 무지개 자리: 빨강 0 → 보라 → 분홍 344, 흑백은 1000부터 밝은 순. 처음 본 그림으로 정해 두어 아이콘이 깜빡이거나 바뀌어도 자리가 안 흔들린다
+        public float Hue
+        {
+            get
+            {
+                if (hue != null) return hue.Value; if (Image == null) return 2000; var bin = new float[36]; float all = 0, tint = 0, lum = 0; for (int y = 0; y < Image.Height; y++) for (int x = 0; x < Image.Width; x++) { var c = Image.GetPixel(x, y); float a = c.A / 255f; int hi = Math.Max(c.R, Math.Max(c.G, c.B)), lo = Math.Min(c.R, Math.Min(c.G, c.B)); float v = (hi - lo) / 255f; all += a; lum += a * (hi + lo) / 510f; if (v < .12f) continue; tint += a * v; bin[(int)(c.GetHue() / 10) % 36] += a * v; }
+                if (all <= 0) return 2000; if (Plain || tint / all < .10f) { hue = 1000 + (1 - lum / all) * 100; return hue.Value; } int top = 0; float most = -1; for (int i = 0; i < 36; i++) { float t = bin[(i + 35) % 36] + bin[i] * 1.5f + bin[(i + 1) % 36]; if (t > most) { most = t; top = i; } }
+                float l = bin[(top + 35) % 36], r = bin[(top + 1) % 36], at = top * 10 + 5 + 10 * (r - l) / Math.Max(.001f, l + bin[top] + r); if (at >= 345) at -= 360; hue = at; return at;
+            }
+        }
+    }
 
     class DockTray : IDisposable
     {
@@ -96,6 +108,17 @@ namespace SGCtoys
                         } return any && all;
             }
             catch (Exception) { return false; }
+        }
+        // 숨긴 아이콘 순서. 새로 온 아이콘은 뒤에 붙는다
+        static int Place(List<string> o, TrayIcon t) { int i = o.IndexOf(t.Key); if (i >= 0) return i; i = o.FindIndex(k => k.StartsWith(t.File1 + "|", StringComparison.Ordinal)); return i < 0 ? int.MaxValue : i; } // 켤 때마다 번호가 바뀌는 앱은 파일 이름으로
+        public static List<TrayIcon> Sort(List<TrayIcon> l)
+        {
+            var c = Settings.Current; var o = c.TrayOrder; if (!c.TrayRainbow && (o == null || o.Count == 0)) return l; var r = new List<KeyValuePair<double, TrayIcon>>(); for (int i = 0; i < l.Count; i++) r.Add(new KeyValuePair<double, TrayIcon>((c.TrayRainbow ? l[i].Hue : (double)Place(o, l[i])) + i * 1e-4, l[i])); r.Sort((a, b) => a.Key.CompareTo(b.Key)); return r.ConvertAll(x => x.Value);
+        }
+        // 지금 안 떠 있는 앱의 자리도 남겨 둔다: 예전 순서에서 바로 앞에 있던 것 뒤에
+        public static void Keep(List<TrayIcon> l)
+        {
+            var now = new List<string>(); foreach (var t in l) if (!now.Contains(t.Key)) now.Add(t.Key); var old = Settings.Current.TrayOrder; if (old != null) for (int i = 0; i < old.Count; i++) if (!now.Contains(old[i])) now.Insert(i == 0 ? 0 : now.IndexOf(old[i - 1]) + 1, old[i]); if (now.Count > 200) now.RemoveRange(200, now.Count - 200); Settings.Current.TrayOrder = now; Settings.Current.TrayRainbow = false; Settings.Save();
         }
         public void Sweep() { bool gone = false; for (int i = Icons.Count - 1; i >= 0; i--) if (!IsWindow(Icons[i].Hwnd)) { if (Icons[i].Image != null) Icons[i].Image.Dispose(); Icons.RemoveAt(i); gone = true; } if (gone) Tell(); }
 

@@ -28,12 +28,12 @@
 |---|---|
 | FindDeck | Alt+Space로 파일, 프로그램, 계산을 한 창에서 찾기. 파일 검색은 대시보드 FindDeck에서 켜기 (관리자 승인 한 번) |
 | SizeDeck | 탐색기 창 아래쪽에 폴더 크기, 누르면 큰 것부터 보기 |
-| DockBar | 작업 표시줄 대신 쓰는 독. 위아래 빈칸과 안쪽 여백 고르기 |
+| DockBar | 작업 표시줄 대신 쓰는 독. 시작 버튼 옮기기, 파일을 끌어 휴지통에 버리기, 위아래 빈칸과 안쪽 여백 고르기 |
 | DockClock | 독 시계의 크기와 초, 날짜 고르기 |
 | GlassLook | 유리판의 투명도, 흐림, 테두리 빛, 굴절, 그림자 고르기 |
 | KeyLayer | CapsLock 레이어, Alt+키로 앱 전환 |
 | VolumeFlyout | 화면 모서리에 작은 볼륨 표시 |
-| SongDeck | 재생 중인 곡 표시 |
+| SongDeck | 재생 중인 곡 표시. 독을 쓰면 도는 CD로 |
 | SnapClip · PasteDrop | F1 화면 캡처, 탐색기에 붙여넣으면 이미지 파일로 저장 |
 | RecDeck | 화면 녹화 (Shift+F1) |
 | SyncDeck | Syncthing을 켜 두고 폴더와 기기 상태를 트레이에서 보기 |

@@ -49,6 +49,9 @@ namespace SGCtoys
         [DataMember] public bool SnapGlideEnabled;     // SnapGlide: 창 자석 붙기와 미끄러짐
         [DataMember] public bool DockEnabled;          // DockBar: Mac 스타일 독
         [DataMember] public List<string> DockPins;     // 비어 있으면(null) Windows 작업 표시줄에 고정한 앱
+        [DataMember] public List<string> TrayOrder;    // 숨긴 아이콘 순서 (끌어서 바꾼 대로)
+        [DataMember] public bool TrayRainbow;          // 숨긴 아이콘을 무지개색 순서로
+        [DataMember] public int DockStart;             // 시작 단추 앞에 있는 고정한 앱 수. -1이면 맨 끝
         [DataMember] public int DockPad, DockEdge, DockTop; // 독 안쪽 여백, 아래 빈칸, 위 빈칸 (px)
         [DataMember] public bool DockClockEnabled;     // DockClock: 독 시계 고치기
         [DataMember] public int DockClockSize;         //  %, 70~140
