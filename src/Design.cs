@@ -83,6 +83,12 @@ namespace SGCtoys
     {
         public float X, V, T; public void Set(float x) { X = T = x; V = 0; } public bool Still { get { return X == T && V == 0; } }
         public void Step(float dt, float response, float rest) { float w = 6.2832f / response, d = X - T, e = (float)Math.Exp(-w * dt), b = V + w * d; X = T + (d + b * dt) * e; V = (V - w * b * dt) * e; if (Math.Abs(X - T) < rest && Math.Abs(V) < rest * 20) Set(T); }
+        // 몰캉한 쪽: damp가 1보다 작을수록 더 넘쳤다가 돌아온다 (.5 말랑, .7 살짝)
+        public void Bounce(float dt, float response, float damp, float rest)
+        {
+            if (Still) return; double w = 6.2832 / response, k = damp * w, q = w * Math.Sqrt(1 - damp * damp), d = X - T, b = (V + k * d) / q, e = Math.Exp(-k * dt), c = Math.Cos(q * dt), n = Math.Sin(q * dt);
+            X = T + (float)(e * (d * c + b * n)); V = (float)(e * ((b * q - k * d) * c - (d * q + k * b) * n)); if (Math.Abs(X - T) < rest && Math.Abs(V) < rest * 20) Set(T);
+        }
     }
 
     // 움직이는 동안에만 화면이 새로 그려지는 박자(DwmFlush)에 맞춰 step을 부른다. step이 false를 주면 멈춘다
@@ -179,7 +185,7 @@ namespace SGCtoys
         internal static void Come(Form f, float from)
         {
             var v = new Spring { T = 1 }; int off = (int)Math.Round(from), y = f.Top + off; f.Top = y;
-            new Motion(f, dt => { v.Step(dt, .30f, .004f); int n = (int)Math.Round(from * (1 - v.X)); if (n != off) { if (f.Top == y) f.Top = y = y - off + n; else y = f.Top; off = n; } f.Opacity = v.Still ? 1 : Math.Min(1, v.X * 1.5f); return !v.Still; }).Go(); // 도중에 다른 까닭으로 자리가 바뀌면 그 자리를 따른다
+            new Motion(f, dt => { v.Bounce(dt, .34f, .62f, .004f); int n = (int)Math.Round(from * (1 - v.X)); if (n != off) { if (f.Top == y) f.Top = y = y - off + n; else y = f.Top; off = n; } f.Opacity = v.Still ? 1 : Math.Min(1, v.X * 1.5f); return !v.Still; }).Go(); // 도중에 다른 까닭으로 자리가 바뀌면 그 자리를 따른다
         }
     }
 
