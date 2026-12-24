@@ -65,6 +65,8 @@ namespace SGCtoys
             Parent2 = parent; this.at = at;
             CreateHandle(new CreateParams { Caption = "SongDeck", Parent = parent, X = at.X, Y = at.Y, Width = at.Width, Height = at.Height, Style = parent == IntPtr.Zero ? unchecked((int)0x90000000) /*독 옆에 따로 뜰 때: POPUP|VISIBLE*/ : unchecked((int)0x54000000) /*CHILD|VISIBLE|CLIPSIBLINGS*/, ExStyle = 0x08080080 /*NOACTIVATE|LAYERED|TOOLWINDOW*/ | (parent == IntPtr.Zero ? 8 : 0) | (through ? 0x20 : 0) /*TRANSPARENT: 클릭 통과*/ });
         }
+        // 창 클래스에 포인터가 없어서 정해 주지 않으면 켜질 때의 모래시계가 그대로 남는다
+        protected override void WndProc(ref Message m) { if (m.Msg == 0x20 /*SETCURSOR*/) { Cursor.Current = Cursors.Arrow; m.Result = (IntPtr)1; return; } base.WndProc(ref m); }
         public virtual void Dispose() { if (last != null) { last.Dispose(); last = null; } if (Alive) DestroyHandle(); else ReleaseHandle(); }
         protected bool Move(Rectangle r) // 크기가 바뀌면 true
         {

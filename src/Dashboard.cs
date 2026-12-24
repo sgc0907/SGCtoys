@@ -61,30 +61,17 @@ namespace SGCtoys
             pages["sync"] = BuildSync;
             pages["dock"] = BuildDock; pages["clock"] = BuildClock; pages["glass"] = BuildGlass; pages["size"] = BuildSize;
 
-            // Dock=Top은 나중에 추가한 것이 위로 가므로 역순으로 추가
-            AddNav("lighting", "\uE781", "Lighting", () => Settings.Current.LightingWithMonitorOff);
-            AddNav("otp", "\uE8D7", "OTPVault", null);
-            AddNav("vpn", "\uE705", "JapanGate", () => Settings.Current.VpnEnabled && app.Vpn.State == VpnState.Connected);
-            AddNav("sync", "\uE895", "SyncDeck", () => Settings.Current.SyncEnabled);
-            AddNav("zip", "\uF012", "ZipDeck", () => Settings.Current.ZipEnabled);
-            AddNav("size", "\uE8B7", "SizeDeck", () => Settings.Current.SizeEnabled);
-            AddGroup("파일과 연결");
-            AddNav("glass", "\uE790", "GlassLook", () => Settings.Current.GlassLookEnabled);
-            AddNav("clock", "\uE823", "DockClock", () => Settings.Current.DockClockEnabled);
-            AddNav("dock", "\uE75B", "DockBar", () => Settings.Current.DockEnabled);
-            AddGroup("독과 유리");
-            AddNav("volume", "\uE767", "VolumeFlyout", () => Settings.Current.VolumeOsdEnabled);
-            AddNav("song", "\uE8D6", "SongDeck", () => Settings.Current.SongEnabled);
-            AddNav("record", "\uE7C8", "RecDeck", () => Settings.Current.RecordEnabled);
-            AddNav("play", "\uE714", "PlayDeck", () => Settings.Current.PlayEnabled);
-            AddNav("view", "\uE91B", "ViewDeck", () => Settings.Current.ViewEnabled);
-            AddGroup("보기와 듣기");
-            AddNav("lingo", "\uE8C1", "LingoDeck", () => Settings.Current.LingoEnabled);
-            AddNav("paste", "\uE722", "SnapClip · PasteDrop", () => Settings.Current.PasteImageEnabled || Settings.Current.CaptureEnabled);
-            AddNav("keylayer", "\uE765", "KeyLayer", () => Settings.Current.KeyLayerEnabled);
-            AddNav("find", "\uE721", "FindDeck", () => Settings.Current.FindEnabled);
-            AddGroup("찾기와 입력");
-            AddNav("general", "\uE713", "일반", null);
+            // 비슷한 일을 하는 도구는 한 메뉴에 모으고 탭으로 오간다. Dock=Top은 나중에 추가한 것이 위로 가므로 역순으로 추가
+            AddNav("light", "\uE781", "조명", new Tool("lighting", "Lighting", () => Settings.Current.LightingWithMonitorOff));
+            AddNav("safe", "\uE72E", "인증과 VPN", new Tool("otp", "OTPVault", null), new Tool("vpn", "JapanGate", () => Settings.Current.VpnEnabled && app.Vpn.State == VpnState.Connected));
+            AddNav("files", "\uE8B7", "파일", new Tool("size", "SizeDeck", () => Settings.Current.SizeEnabled), new Tool("zip", "ZipDeck", () => Settings.Current.ZipEnabled), new Tool("sync", "SyncDeck", () => Settings.Current.SyncEnabled));
+            AddNav("docks", "\uE75B", "독과 유리", new Tool("dock", "DockBar", () => Settings.Current.DockEnabled), new Tool("clock", "DockClock", () => Settings.Current.DockClockEnabled), new Tool("glass", "GlassLook", () => Settings.Current.GlassLookEnabled));
+            AddNav("sound", "\uE8D6", "음악과 소리", new Tool("song", "SongDeck", () => Settings.Current.SongEnabled), new Tool("volume", "VolumeFlyout", () => Settings.Current.VolumeOsdEnabled));
+            AddNav("media", "\uE91B", "사진과 동영상", new Tool("view", "ViewDeck", () => Settings.Current.ViewEnabled), new Tool("play", "PlayDeck", () => Settings.Current.PlayEnabled));
+            AddNav("shots", "\uE722", "캡처와 녹화", new Tool("paste", "SnapClip · PasteDrop", () => Settings.Current.PasteImageEnabled || Settings.Current.CaptureEnabled), new Tool("record", "RecDeck", () => Settings.Current.RecordEnabled));
+            AddNav("keys", "\uE765", "키보드", new Tool("keylayer", "KeyLayer", () => Settings.Current.KeyLayerEnabled));
+            AddNav("search", "\uE721", "찾기와 번역", new Tool("find", "FindDeck", () => Settings.Current.FindEnabled), new Tool("lingo", "LingoDeck", () => Settings.Current.LingoEnabled));
+            AddNav("home", "\uE713", "일반", new Tool("general", "일반", null));
             nav.Controls.Add(brand);
 
             Settings.Changed += OnSettingsChanged;
@@ -105,16 +92,16 @@ namespace SGCtoys
         // ---------------------------------------------------------------
         // 왼쪽 메뉴
         // ---------------------------------------------------------------
-        void AddNav(string key, string glyph, string text, Func<bool> status)
+        class Tool { public readonly string Key, Text; public readonly Func<bool> On; public Tool(string key, string text, Func<bool> on) { Key = key; Text = text; On = on; } }
+        static readonly Dictionary<string, string> last = new Dictionary<string, string>(); // 메뉴마다 마지막에 본 탭
+        void AddNav(string key, string glyph, string text, params Tool[] tools)
         {
-            var item = new NavItem(key, glyph, text, status) { Dock = DockStyle.Top };
-            item.Click += delegate { ShowPage(key); };
+            Func<bool> on = () => Array.Exists(tools, t => t.On()); if (Array.Exists(tools, t => t.On == null)) on = null;
+            var item = new NavItem(key, glyph, text, on, tools) { Dock = DockStyle.Top };
+            item.Click += delegate { string k; ShowPage(last.TryGetValue(key, out k) ? k : tools[0].Key); };
             navItems.Add(item);
             nav.Controls.Add(item);
         }
-
-        // 묶음 제목. 짧은 회색 글자로만 나눈다
-        void AddGroup(string text) { nav.Controls.Add(new Label { Text = text, Font = Ui.F(8.5f, true), ForeColor = Ui.SubText, Dock = DockStyle.Top, Height = 32, Padding = new Padding(12, 0, 0, 4), TextAlign = ContentAlignment.BottomLeft }); }
 
         // 테마나 강조색이 바뀌면 같은 자리에 새로 만든다
         public Dashboard Remake() { var d = new Dashboard(app) { StartPosition = FormStartPosition.Manual, Bounds = Bounds }; d.ShowPage(currentPage); d.Show(); Close(); return d; }
@@ -122,7 +109,7 @@ namespace SGCtoys
         void ShowPage(string key)
         {
             currentPage = key;
-            foreach (var n in navItems) { n.Selected = n.Key == key; n.Invalidate(); }
+            foreach (var n in navItems) { n.Selected = Array.Exists(n.Tools, t => t.Key == key); if (n.Selected) { shown = n; last[n.Key] = key; } n.Invalidate(); }
             syncers.Clear();
             content.SuspendLayout();
             foreach (Control c in content.Controls) c.Dispose();
@@ -131,18 +118,19 @@ namespace SGCtoys
             content.ResumeLayout();
         }
 
+        NavItem shown; // 지금 고른 메뉴
         class NavItem : Control
         {
             public readonly string Key;
-            readonly string glyph, text;
+            readonly string glyph, text; public readonly Tool[] Tools;
             readonly Func<bool> status;
             public bool Selected;
             bool hover; readonly Spring push = new Spring(); readonly Motion move;
             static Font iconFont;
 
-            public NavItem(string key, string glyph, string text, Func<bool> status)
+            public NavItem(string key, string glyph, string text, Func<bool> status, Tool[] tools)
             {
-                Key = key; this.glyph = glyph; this.text = text; this.status = status; AccessibleName = text; AccessibleRole = AccessibleRole.ListItem;
+                Key = key; Tools = tools; this.glyph = glyph; this.text = text; this.status = status; AccessibleName = text; AccessibleRole = AccessibleRole.ListItem;
                 Height = 36; Font = BodyFont; TabStop = true;
                 SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw | ControlStyles.Selectable, true);
                 if (iconFont == null) iconFont = new Font(Ui.IconFontName, 12f);
@@ -175,6 +163,39 @@ namespace SGCtoys
             }
         }
 
+        // 한 메뉴에 든 도구를 오가는 탭. 좌우 화살표로도 옮긴다
+        class ToolTabs : Control
+        {
+            readonly Tool[] tools; readonly string now; readonly Action<string> pick; readonly Rectangle[] at; int hot = -1, down = -1;
+            public ToolTabs(Tool[] tools, string now, Action<string> pick)
+            {
+                this.tools = tools; this.now = now; this.pick = pick; at = new Rectangle[tools.Length]; Font = BodyFont; TabStop = true; AccessibleRole = AccessibleRole.PageTabList; AccessibleName = Array.Find(tools, t => t.Key == now).Text; SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.Selectable, true);
+                int h = Font.Height + 14, x = 3; for (int i = 0; i < tools.Length; i++) { int w = TextRenderer.MeasureText(tools[i].Text, Font).Width + Off(i) + 24; at[i] = new Rectangle(x, 3, w, h - 6); x += w + 2; } Size = new Size(x + 1, h); Margin = new Padding(0, 6, 0, 12);
+            }
+            int Off(int i) { return tools[i].On == null ? 0 : TextRenderer.MeasureText("끔", SmallFont).Width; } // 켜고 꺼도 자리가 밀리지 않게 늘 비워 둔다
+            int Hit(Point p) { return p.Y < 0 || p.Y >= Height ? -1 : Array.FindIndex(at, r => p.X >= r.Left - 1 && p.X <= r.Right); }
+            void Hot(int i) { if (i == hot) return; hot = i; Invalidate(); }
+            protected override void OnMouseMove(MouseEventArgs e) { Hot(Hit(e.Location)); base.OnMouseMove(e); }
+            protected override void OnMouseLeave(EventArgs e) { Hot(-1); base.OnMouseLeave(e); }
+            protected override void OnMouseDown(MouseEventArgs e) { if (e.Button == MouseButtons.Left) { down = Hit(e.Location); Invalidate(); } base.OnMouseDown(e); }
+            protected override void OnMouseUp(MouseEventArgs e) { int d = down; down = -1; Invalidate(); base.OnMouseUp(e); if (d >= 0 && d == Hit(e.Location) && tools[d].Key != now) pick(tools[d].Key); }
+            protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
+            protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
+            protected override bool IsInputKey(Keys k) { return k == Keys.Left || k == Keys.Right || base.IsInputKey(k); }
+            protected override void OnKeyDown(KeyEventArgs e) { base.OnKeyDown(e); int i = Array.FindIndex(tools, t => t.Key == now) + (e.KeyCode == Keys.Left ? -1 : e.KeyCode == Keys.Right ? 1 : 0); if (i >= 0 && i < tools.Length && tools[i].Key != now) pick(tools[i].Key); }
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                var g = e.Graphics; g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias; g.Clear(Ui.Window); using (var p = Ui.RoundRect(new RectangleF(0, 0, Width - 1, Height - 1), 9)) using (var b = new SolidBrush(Ui.NavSelected)) g.FillPath(b, p);
+                for (int i = 0; i < tools.Length; i++)
+                {
+                    bool sel = tools[i].Key == now, off = tools[i].On != null && !tools[i].On(); var r = at[i]; if (sel || hot == i) using (var p = Ui.RoundRect(new RectangleF(r.X, r.Y, r.Width - 1, r.Height - 1), 6)) using (var b = new SolidBrush(sel ? (Ui.Text.R > 128 ? Ui.Mix(Ui.NavSelected, Ui.Text, .16f) : Ui.Card) : Ui.Mix(Ui.NavSelected, Ui.Text, down == i ? .10f : .05f))) g.FillPath(b, p);
+                    if (sel && Focused && ShowFocusCues) using (var p = Ui.RoundRect(new RectangleF(r.X + 1, r.Y + 1, r.Width - 3, r.Height - 3), 5)) using (var pen = new Pen(Ui.Text, 1.6f)) g.DrawPath(pen, p);
+                    int w = Off(i); var ink = sel ? Ui.Text : Ui.SubText; if (!off) w = 0; TextRenderer.DrawText(g, tools[i].Text, Font, new Rectangle(r.X, r.Y, r.Width - w, r.Height), ink, TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter);
+                    if (off) TextRenderer.DrawText(g, "끔", SmallFont, new Rectangle(r.X, r.Y, r.Width - 8, r.Height), Ui.SubText, TextFormatFlags.VerticalCenter | TextFormatFlags.Right);
+                }
+            }
+        }
+
         // ---------------------------------------------------------------
         // 페이지 구성 도우미
         // ---------------------------------------------------------------
@@ -186,7 +207,12 @@ namespace SGCtoys
                 Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false,
                 AutoScroll = true, BackColor = Ui.Window, Padding = new Padding(0, 0, 12, 12)
             };
-            flow.Controls.Add(new Label { Text = title, Font = TitleFont, ForeColor = Ui.Text, AutoSize = true, Margin = new Padding(0, 0, 0, 4) });
+            bool many = shown != null && shown.Tools.Length > 1; flow.Controls.Add(new Label { Text = many ? shown.AccessibleName : title, Font = TitleFont, ForeColor = Ui.Text, AutoSize = true, Margin = new Padding(0, 0, 0, 4) });
+            if (many)
+            {
+                var tabs = new ToolTabs(shown.Tools, currentPage, k => BeginInvoke((Action)(() => { ShowPage(k); foreach (Control p in content.Controls) foreach (Control t in p.Controls) if (t is ToolTabs) t.Focus(); })));
+                syncers.Add(tabs.Invalidate); flow.Controls.Add(tabs);
+            }
             if (subtitle != null)
                 flow.Controls.Add(new Label { Text = subtitle, Font = BodyFont, ForeColor = Ui.SubText, AutoSize = true, Margin = new Padding(0, 0, 0, 18) });
             flow.Resize += delegate { FitWidth(flow); };
@@ -326,39 +352,49 @@ namespace SGCtoys
             startup.CheckedChanged += delegate { if (syncing) return; Startup.Set(startup.Checked); Save(); };
             syncers.Add(() => startup.SetSilently(Startup.IsEnabled()));
             page.Controls.Add(new Card().Add(Row("Windows 시작 시 실행", "로그인하면 트레이에서 조용히 시작해요.", startup)));
-            page.Controls.Add(Section("찾기와 입력"));
+            page.Controls.Add(Section("찾기와 번역"));
             page.Controls.Add(Group(
                 ModuleRow("\uE721", "FindDeck", "Alt+Space로 파일, 프로그램, 계산을 한 번에 찾기", () => Settings.Current.FindEnabled, v => Settings.Current.FindEnabled = v),
+                ModuleRow("\uE8C1", "LingoDeck", "글을 고르고 Ctrl+C를 두 번 누르면 PC 안에서 번역", () => Settings.Current.LingoEnabled, v => Settings.Current.LingoEnabled = v)));
+            page.Controls.Add(Section("키보드"));
+            page.Controls.Add(Group(
                 ModuleRow("\uE765", "KeyLayer", "CapsLock 레이어, Ctrl+Q로 창 닫기, Alt+키로 앱 전환", () => Settings.Current.KeyLayerEnabled, v => Settings.Current.KeyLayerEnabled = v),
+                ModuleRow("\uE72E", "LockFlyout", "Caps·Num·Scroll Lock, Insert, 한/영이 바뀌면 작은 표시창", () => Settings.Current.LockKeysEnabled, v => Settings.Current.LockKeysEnabled = v)));
+            page.Controls.Add(Section("캡처와 녹화"));
+            page.Controls.Add(Group(
                 ModuleRow("\uE722", "SnapClip", "F1을 누르고 영역을 끌거나 창을 클릭하면 클립보드로 복사", () => Settings.Current.CaptureEnabled, v => Settings.Current.CaptureEnabled = v),
                 ModuleRow("\uE8C8", "PasteDrop", "탐색기에서 Ctrl+V 하면 클립보드 이미지를 PNG 파일로 저장", () => Settings.Current.PasteImageEnabled, v => Settings.Current.PasteImageEnabled = v),
-                ModuleRow("\uE8C1", "LingoDeck", "글을 고르고 Ctrl+C를 두 번 누르면 PC 안에서 번역", () => Settings.Current.LingoEnabled, v => Settings.Current.LingoEnabled = v)));
-            page.Controls.Add(Section("보기와 듣기"));
+                ModuleRow("\uE7C8", "RecDeck", "화면 영역, 창, 모니터를 소리와 함께 mp4로 녹화", () => Settings.Current.RecordEnabled, v => Settings.Current.RecordEnabled = v)));
+            page.Controls.Add(Section("사진과 동영상"));
             page.Controls.Add(Group(
                 ModuleRow("\uE91B", "ViewDeck", "그림을 넘겨 보고 90도 돌려 저장", () => Settings.Current.ViewEnabled, v => Settings.Current.ViewEnabled = v),
-                ModuleRow("\uE714", "PlayDeck", "찍은 지점으로 정확히 가고 90도 돌려 저장하는 동영상 플레이어", () => Settings.Current.PlayEnabled, v => Settings.Current.PlayEnabled = v),
-                ModuleRow("\uE7C8", "RecDeck", "화면 영역, 창, 모니터를 소리와 함께 mp4로 녹화", () => Settings.Current.RecordEnabled, v => Settings.Current.RecordEnabled = v),
+                ModuleRow("\uE714", "PlayDeck", "찍은 지점으로 정확히 가고 90도 돌려 저장하는 동영상 플레이어", () => Settings.Current.PlayEnabled, v => Settings.Current.PlayEnabled = v)));
+            page.Controls.Add(Section("음악과 소리"));
+            page.Controls.Add(Group(
                 ModuleRow("\uE8D6", "SongDeck", "재생 중인 곡을 작업 표시줄과 화면 위쪽에 표시", () => Settings.Current.SongEnabled, v => Settings.Current.SongEnabled = v),
                 ModuleRow("\uE767", "VolumeFlyout", "볼륨 키를 누르면 모서리에 작은 표시창", () => Settings.Current.VolumeOsdEnabled, v => Settings.Current.VolumeOsdEnabled = v),
                 ModuleRow("\uE9E9", "AppMixer", "트레이에서 앱별 음량과 출력 장치 조절", () => Settings.Current.MixerEnabled, v => Settings.Current.MixerEnabled = v),
-                ModuleRow("\uE72E", "LockFlyout", "Caps·Num·Scroll Lock, Insert, 한/영이 바뀌면 작은 표시창", () => Settings.Current.LockKeysEnabled, v => Settings.Current.LockKeysEnabled = v)));
-            page.Controls.Add(Section("작업 표시줄과 모니터"));
+                ModuleRow("\uE90E", "TaskbarTweaks 휠 음량", "작업 표시줄 위에서 휠을 굴려 음량 조절", () => Settings.Current.TaskbarWheelVolume, v => Settings.Current.TaskbarWheelVolume = v)));
+            page.Controls.Add(Section("독과 유리, 창"));
             page.Controls.Add(Group(
-                ModuleRow("\uE90E", "TaskbarTweaks 휠 음량", "작업 표시줄 위에서 휠을 굴려 음량 조절", () => Settings.Current.TaskbarWheelVolume, v => Settings.Current.TaskbarWheelVolume = v),
-                ModuleRow("\uE8BB", "TaskbarTweaks 가운데 클릭", "실행 중인 앱 버튼을 가운데 클릭하면 창 닫기", () => Settings.Current.TaskbarMiddleClose, v => Settings.Current.TaskbarMiddleClose = v),
                 ModuleRow("\uE75B", "DockBar", "작업 표시줄 대신 Mac 스타일 독과 시계 쓰기", () => Settings.Current.DockEnabled, v => Settings.Current.DockEnabled = v),
                 ModuleRow("\uE823", "DockClock", "독 시계의 크기와 초, 날짜 고르기", () => Settings.Current.DockClockEnabled, v => Settings.Current.DockClockEnabled = v),
                 ModuleRow("\uE790", "GlassLook", "모든 유리판의 투명도, 흐림, 테두리 빛 고르기", () => Settings.Current.GlassLookEnabled, v => Settings.Current.GlassLookEnabled = v),
+                ModuleRow("\uE8BB", "TaskbarTweaks 가운데 클릭", "실행 중인 앱 버튼을 가운데 클릭하면 창 닫기", () => Settings.Current.TaskbarMiddleClose, v => Settings.Current.TaskbarMiddleClose = v),
                 ModuleRow("\uE7C4", "SnapGlide", "창을 놓으면 가까운 가장자리에 붙고, 던지면 미끄러져요 (Alt를 누르면 그대로)", () => Settings.Current.SnapGlideEnabled, v => Settings.Current.SnapGlideEnabled = v),
-                ModuleRow("\uEA8F", "NoticeSpot", "Windows 알림을 화면 오른쪽 위에 띄우기", () => Settings.Current.NoticeSpotEnabled, v => Settings.Current.NoticeSpotEnabled = v),
-                ModuleRow("\uE9D9", "CatMeter", "CPU를 많이 쓸수록 빨리 달리는 트레이 고양이", () => Settings.Current.CatMeterEnabled, v => Settings.Current.CatMeterEnabled = v),
-                ModuleRow("\uE706", "Brightness", "트레이에서 모니터별 밝기 조절과 모두 끄기", () => Settings.Current.BrightnessEnabled, v => Settings.Current.BrightnessEnabled = v),
-                ModuleRow("\uE781", "Lighting", "모니터를 모두 끌 때 본체 조명도 끄고, 입력이 있으면 되돌리기", () => Settings.Current.LightingWithMonitorOff, v => Settings.Current.LightingWithMonitorOff = v)));
-            page.Controls.Add(Section("파일과 연결"));
+                ModuleRow("\uEA8F", "NoticeSpot", "Windows 알림을 화면 오른쪽 위에 띄우기", () => Settings.Current.NoticeSpotEnabled, v => Settings.Current.NoticeSpotEnabled = v)));
+            page.Controls.Add(Section("파일"));
             page.Controls.Add(Group(
                 ModuleRow("\uE8B7", "SizeDeck", "탐색기 창 아래쪽에 폴더 크기, 누르면 큰 것부터 보기", () => Settings.Current.SizeEnabled, v => Settings.Current.SizeEnabled = v),
                 ModuleRow("\uF012", "ZipDeck", "탐색기 우클릭으로 압축하고 풀기, 압축 파일 안 보기", () => Settings.Current.ZipEnabled, v => Settings.Current.ZipEnabled = v),
-                ModuleRow("\uE895", "SyncDeck", "Syncthing을 켜 두고 동기화 상태를 트레이에 표시", () => Settings.Current.SyncEnabled, v => Settings.Current.SyncEnabled = v),
+                ModuleRow("\uE895", "SyncDeck", "Syncthing을 켜 두고 동기화 상태를 트레이에 표시", () => Settings.Current.SyncEnabled, v => Settings.Current.SyncEnabled = v)));
+            page.Controls.Add(Section("모니터와 조명"));
+            page.Controls.Add(Group(
+                ModuleRow("\uE706", "Brightness", "트레이에서 모니터별 밝기 조절과 모두 끄기", () => Settings.Current.BrightnessEnabled, v => Settings.Current.BrightnessEnabled = v),
+                ModuleRow("\uE781", "Lighting", "모니터를 모두 끌 때 본체 조명도 끄고, 입력이 있으면 되돌리기", () => Settings.Current.LightingWithMonitorOff, v => Settings.Current.LightingWithMonitorOff = v)));
+            page.Controls.Add(Section("그 밖에"));
+            page.Controls.Add(Group(
+                ModuleRow("\uE9D9", "CatMeter", "CPU를 많이 쓸수록 빨리 달리는 트레이 고양이", () => Settings.Current.CatMeterEnabled, v => Settings.Current.CatMeterEnabled = v),
                 ModuleRow("\uE8BD", "TalkDeck", "카카오톡 아래 광고를 가리고 목록을 그만큼 늘리기", () => Settings.Current.TalkEnabled, v => Settings.Current.TalkEnabled = v)));
 
             page.Controls.Add(Section("제외 프로그램"));
@@ -436,7 +472,7 @@ namespace SGCtoys
 
             return new Card()
                 .Add(Row("이 프로그램이 앞에 있으면 키 입력을 건드리지 않아요",
-                    "게임 안티치트 대비용이에요. KeyLayer는 항상 따르고, 볼륨 표시는 볼륨 표시 페이지에서 정할 수 있어요. (CapsLock 끄기 유지는 예외)", null))
+                    "게임 안티치트 대비용이에요. KeyLayer는 항상 따르고, 볼륨 표시는 음악과 소리의 VolumeFlyout에서 정할 수 있어요. (CapsLock 끄기 유지는 예외)", null))
                 .Add(list)
                 .Add(bar);
         }
