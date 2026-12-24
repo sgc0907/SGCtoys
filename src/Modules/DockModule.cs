@@ -52,7 +52,9 @@ namespace SGCtoys
         // 움직이는 동안 유리판이 대신 그릴 곡 정보 그림 (화면 좌표). null이면 진짜 창이 이어받았다
         public void SongSeen() { var u = ui; if (u != null) try { u.BeginInvoke((Action)(() => bar.SongSeen())); } catch (InvalidOperationException) { } }
         public void SongFaces(List<KeyValuePair<Rectangle, Bitmap>> l) { var u = ui; if (u != null) try { u.BeginInvoke((Action)(() => bar.SongFaces(l))); } catch (InvalidOperationException) { } }
-        public static volatile int SongInk; public static volatile Action SongInked; // 독 옆 유리가 고른 글자색
+        public static volatile int SongInk; public static volatile bool SongDark; /*독 옆 유리의 바탕이 어두운 쪽인지*/ public static IntPtr SongPane; public static volatile Action SongInked; // 독 옆 유리가 고른 글자색
+        // 큰 판이 대신 보이는 동안 작은 판을 비워 둔다
+        public void SongVeil(bool on) { var u = ui; if (u != null) try { u.Invoke((Action)(() => bar.SongVeil(on))); } catch (InvalidOperationException) { } }
         public static volatile IntPtr[] SongWindows = new IntPtr[0];
         public bool Over(IntPtr root) { var b = bar; return Enabled && b != null && b.Owns(root); }
     }
@@ -75,7 +77,7 @@ namespace SGCtoys
         void Pale(GlassPane p) { if (!GlassLook.Bare || p == null) { pale = null; return; } int x0 = Math.Max(0, (int)(p.R.X - (Left - Strip.X)) + S(12)), x1 = Math.Min(fw, x0 + (int)p.R.Width - S(24)), y0 = Math.Max(0, (int)(p.R.Y - (Top - Strip.Y)) + S(8)), y1 = Math.Min(fh, y0 + (int)p.R.Height - S(16)); long t = 0; int n = 0; for (int y = y0; y < y1; y += 4) for (int x = x0; x < x1; x += 7) { int c = plate[y * fw + x]; t += (c >> 16 & 255) * 3 + (c >> 8 & 255) * 6 + (c & 255); n += 10; } if (n == 0) return; float l = t / (float)n; bool was = pale ?? Dark; pale = l < 118 || (l < 142 && was); }
         // 위아래 간격은 DockBar 설정에서 고른다: DockPad는 아이콘과 판 사이, DockEdge는 독 아래 빈칸, DockTop은 독과 다른 창 사이 빈칸
         protected int PlateH { get { return S(48 + 2 * Settings.Current.DockPad); } } protected int Edge { get { return S(Settings.Current.DockEdge); } } protected int Above { get { return S(Settings.Current.DockTop); } }
-        protected GlassPane Plate(RectangleF r) { bool clear = Ui.Clear; return new GlassPane { R = new RectangleF(r.X + Left - Strip.X, r.Y + Top - Strip.Y, r.Width, r.Height), Rad = (12 + Math.Min(12, Settings.Current.DockPad)) * s, Band = 12 * s, Bend = 16 * s, Keep = clear ? (Dark ? .40f : .44f) : 0, Rim = clear ? (Dark ? .34f : .60f) : .12f, Shade = Dark ? .28f : .16f, Tint = Dark ? Color.FromArgb(26, 26, 30) : Color.FromArgb(246, 246, 250), Read = true, Free = true }; }
+        protected void Stale() { shown = null; } protected GlassPane Plate(RectangleF r) { return Plate(r, Dark); } protected GlassPane Plate(RectangleF r, bool Dark) { bool clear = Ui.Clear; return new GlassPane { R = new RectangleF(r.X + Left - Strip.X, r.Y + Top - Strip.Y, r.Width, r.Height), Rad = (12 + Math.Min(12, Settings.Current.DockPad)) * s, Band = 12 * s, Bend = 16 * s, Keep = clear ? (Dark ? .40f : .44f) : 0, Rim = clear ? (Dark ? .34f : .60f) : .12f, Shade = Dark ? .28f : .16f, Tint = Dark ? Color.FromArgb(26, 26, 30) : Color.FromArgb(246, 246, 250), Read = true, Free = true }; }
         internal static int Frames; internal static double Total, Worst;
         internal void Paint1()
         {
@@ -122,7 +124,8 @@ namespace SGCtoys
         }
         // 빠르게 움직이는 만큼 세로로 늘고, 되돌아올 때 납작해진다. 바닥 쪽을 기준으로 늘어난다
         RectangleF Now1() { float q = y.Still ? 0 : Math.Max(-.08f, Math.Min(.10f, -y.V * .012f)); if (y.T > 0) q = Math.Max(-.05f, Math.Min(.10f, y.V * .014f)); float w = at.Width * (1 - .4f * q), h = at.Height * (1 + q); return new RectangleF(at.X - Left + (at.Width - w) / 2, at.Bottom - Top - h + y.X * Down, w, h); }
-        protected override void Plates(List<GlassPane> l) { l.Add(Plate(Now1())); }
+        public void Veil(bool on) { Whole = (byte)(on ? 0 : 255); if (Visible) Paint1(); }
+        protected override void Plates(List<GlassPane> l) { DockModule.SongDark = Dark; l.Add(Plate(Now1())); }
         protected override Rectangle Floor() { return Rectangle.Empty; }
         protected override void Draw(Graphics g)
         {
@@ -176,9 +179,10 @@ namespace SGCtoys
         public void Song(Rectangle r, bool rise, Action up)
         {
             if (ended) return; if (full) { if (song != null) song.Gone(); return; } if (r.IsEmpty) { if (song != null) song.Sink(); return; }
-            if (song == null) { song = new DockSong { Rested = () => { if (owed) BeginInvoke((Action)Snap); } }; var h = song.Handle; } bool same = song.Visible && song.At1 == r; if (same && !rise) return;
+            if (song == null) { song = new DockSong { Rested = () => { if (owed) BeginInvoke((Action)Snap); } }; DockModule.SongPane = song.Handle; } bool same = song.Visible && song.At1 == r; if (same && !rise) return;
             if (!same) song.At(r); if (Back != null && !song.Visible) song.Use(Back, Strip, Dark); if (rise || !song.Visible) song.Rise(!rise, up); else song.Redraw(); if (live != null) Follow1();
         }
+        public void SongVeil(bool on) { if (!ended && song != null) song.Veil(on); }
         public void SongSeen() { if (!ended && live != null && Ui.Clear) Follow1(); } // 곡 창이 새로 생겼으니 유리에 비치지 않게 바로 뺀다
         public void SongFaces(List<KeyValuePair<Rectangle, Bitmap>> l) { if (!ended && song != null) song.Faces(l); else if (l != null) foreach (var f in l) f.Value.Dispose(); }
         public void Restyle() { if (ended || status == null) return; status.Restyle(); Layout1(); Place(); Redraw(); status.Redraw(); if (song != null) song.Redraw(); if (live != null) Follow1(); int room = PlateH + Edge + Above; if (room == kept) return; kept = room; tries = 0; settle.Stop(); settle.Start(); }

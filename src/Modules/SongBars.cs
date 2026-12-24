@@ -74,8 +74,8 @@ namespace SGCtoys
             if (r != at || (prev != IntPtr.Zero && prev != Buddy)) { at = r; Native.SetWindowPos(Handle, IntPtr.Zero, r.X, r.Y, r.Width, r.Height, 0x10 /*NOACTIVATE*/); } return size;
         }
         // 독 옆에서 올라오고 내려가는 동안에는 유리판이 대신 그린다. 그때는 창에 올리지 않고 그림만 갖고 있다가 알린다
-        public static Action Veil; Bitmap last; public Rectangle At { get { return at; } } public Bitmap Face() { return last == null ? null : (Bitmap)last.Clone(); } public void Reveal() { if (Alive && last != null) Put1(last); }
-        protected void Blit(Bitmap bmp) { if (last != null) last.Dispose(); last = bmp; if (Veil != null && Parent2 == IntPtr.Zero) Veil(); else Put1(bmp); }
+        public static Action Veil; public static bool Held; /*큰 판이 떠 있는 동안에는 화면에 올리지 않고 그림만 갖고 있는다*/ public void Shown(bool on) { if (!Alive) return; if (on) Reveal(); else using (var b = new Bitmap(at.Width, at.Height, System.Drawing.Imaging.PixelFormat.Format32bppPArgb)) Put1(b); } Bitmap last; public Rectangle At { get { return at; } } public Bitmap Face() { return last == null ? null : (Bitmap)last.Clone(); } public void Reveal() { if (Alive && last != null) Put1(last); }
+        protected void Blit(Bitmap bmp) { if (last != null) last.Dispose(); last = bmp; if (Held && Parent2 == IntPtr.Zero) return; if (Veil != null && Parent2 == IntPtr.Zero) Veil(); else Put1(bmp); }
         void Put1(Bitmap bmp)
         {
             IntPtr sc = GetDC(IntPtr.Zero), dc = CreateCompatibleDC(sc), hb = bmp.GetHbitmap(Color.FromArgb(0)), old = SelectObject(dc, hb);

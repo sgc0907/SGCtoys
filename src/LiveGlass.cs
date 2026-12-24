@@ -27,7 +27,7 @@ namespace SGCtoys
         public void Pause() { job = null; } public void End() { ended = true; Poke(); }
         public void Hurry(bool on) { held = on; Interlocked.Exchange(ref moved, Environment.TickCount); if (on) Poke(); } // 창을 끌기 시작했다 / 놓았다
 
-        IntPtr host, mag; Callback back; int[] now, old; int nw, nh, misses, due; bool fresh, first = true; Rectangle size, was; float blur = -1; IntPtr[] hidden = new IntPtr[0]; readonly Glass a = new Glass(), b = new Glass(); readonly Stopwatch sw = new Stopwatch();
+        IntPtr host, mag; Callback back; int[] now, old; int nw, nh, misses, due; bool fresh, first = true; Rectangle size, was; float blur = -1; long seenVis; IntPtr[] hidden = new IntPtr[0]; readonly Glass a = new Glass(), b = new Glass(); readonly Stopwatch sw = new Stopwatch();
         static void Loop()
         {
             bool ok = false; try { ok = MagInitialize(); } catch (Exception e) { SgcApp.StartLog("live glass: " + e.Message); }
@@ -50,7 +50,8 @@ namespace SGCtoys
             var j = job; if (j == null) { was = Rectangle.Empty; return 500; } sw.Restart();
             if (host == IntPtr.Zero) { host = CreateWindowExW(0x08080080, "Static", "SGCtoys glass", unchecked((int)0x80000000), 0, 0, 16, 16, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero); mag = CreateWindowExW(0, "Magnifier", "", 0x50000000, 0, 0, 16, 16, host, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero); back = Took; if (mag == IntPtr.Zero || !MagSetImageScalingCallback(mag, back)) { Broken = true; SgcApp.StartLog("live glass: no magnifier for " + ui.GetType().Name); return 0; } }
             if (size.Size != j.Strip.Size) { size = j.Strip; SetWindowPos(host, IntPtr.Zero, 0, 0, size.Width, size.Height, 0x16); SetWindowPos(mag, IntPtr.Zero, 0, 0, size.Width, size.Height, 0x16); }
-            if (!Same(hidden, j.Hide)) { hidden = j.Hide; MagSetWindowFilterList(mag, 0, hidden.Length, hidden); } fresh = false; bool ok = MagSetWindowSource(mag, new RECT5 { L = j.Strip.Left, T = j.Strip.Top, R = j.Strip.Right, B = j.Strip.Bottom }) && fresh && nw == j.Strip.Width && nh == j.Strip.Height; Seen++;
+            // 빼 둘 창 목록은 그 창이 화면에 보인 뒤에 넣어야 듣는다. 보이기 전에 넣으면 성공했다면서 무시하므로, 보이는 창이 달라지면 다시 넣는다
+            long vis = 0; for (int i = 0; i < j.Hide.Length; i++) if (IsWindowVisible(j.Hide[i])) vis |= 1L << (i & 63); if (!Same(hidden, j.Hide) || vis != seenVis) { hidden = j.Hide; seenVis = vis; MagSetWindowFilterList(mag, 0, hidden.Length, hidden); } fresh = false; bool ok = MagSetWindowSource(mag, new RECT5 { L = j.Strip.Left, T = j.Strip.Top, R = j.Strip.Right, B = j.Strip.Bottom }) && fresh && nw == j.Strip.Width && nh == j.Strip.Height; Seen++;
             if (!ok) { if (++misses > 20 && !Works) Broken = true; return 200; } misses = 0; Works = true; // 잠금 화면에서는 잠깐 읽히지 않는다
             if (was != j.Strip || blur != j.Blur || Changed(j))
             {
@@ -75,7 +76,7 @@ namespace SGCtoys
         [StructLayout(LayoutKind.Sequential)] struct RECT5 { public int L, T, R, B; }
         [StructLayout(LayoutKind.Sequential)] struct MAGHEAD { public uint w, h; public Guid format; public uint stride, offset; public IntPtr size; }
         [StructLayout(LayoutKind.Sequential)] struct MSG5 { public IntPtr h; public uint m; public IntPtr w, l; public uint t; public int x, y; }
-        delegate bool Callback(IntPtr w, IntPtr src, MAGHEAD sh, IntPtr dst, MAGHEAD dh, RECT5 a, RECT5 b, IntPtr dirty);
+        [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h); delegate bool Callback(IntPtr w, IntPtr src, MAGHEAD sh, IntPtr dst, MAGHEAD dh, RECT5 a, RECT5 b, IntPtr dirty);
         [DllImport("Magnification.dll")] static extern bool MagInitialize(); [DllImport("Magnification.dll")] static extern bool MagUninitialize(); [DllImport("Magnification.dll")] static extern bool MagSetWindowSource(IntPtr h, RECT5 r); [DllImport("Magnification.dll")] static extern bool MagSetWindowFilterList(IntPtr h, int mode, int n, IntPtr[] l); [DllImport("Magnification.dll")] static extern bool MagSetImageScalingCallback(IntPtr h, Callback c);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr CreateWindowExW(int ex, string c, string t, int style, int x, int y, int w, int h, IntPtr p, IntPtr m, IntPtr i, IntPtr l); [DllImport("user32.dll")] static extern bool DestroyWindow(IntPtr h); [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int w, int t, int f);
         [DllImport("user32.dll")] static extern bool PeekMessageW(out MSG5 m, IntPtr h, uint a, uint b, uint f); [DllImport("user32.dll")] static extern IntPtr DispatchMessageW(ref MSG5 m);

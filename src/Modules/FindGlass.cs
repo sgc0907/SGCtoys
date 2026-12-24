@@ -9,7 +9,7 @@ using System.Threading.Tasks;
 
 namespace SGCtoys
 {
-    class GlassPane { public RectangleF R; public float Rad, Band, Bend, Keep, Rim, Shade; public bool Read, Free, Fixed; public Color Tint; } // Band 휘는 테두리 폭, Bend 휘는 거리, Keep 뒤 화면이 남는 비율, Rim 반짝임, Shade 그림자, Read 작은 글자가 읽히게 밝기를 더 묶기, Free 배경에 맞춰 글자색을 바꾸는 판이라 끝까지 맑아도 된다, Fixed 글자색이 테마로 정해진 판이라 많이 맑아지면 안 된다
+    class GlassPane { public RectangleF R; public float Rad, Band, Bend, Keep, Rim, Shade; public float Hold; public bool Read, Free, Fixed; public Color Tint; } // Band 휘는 테두리 폭, Bend 휘는 거리, Keep 뒤 화면이 남는 비율, Rim 반짝임, Shade 그림자, Read 작은 글자가 읽히게 밝기를 더 묶기, Free 배경에 맞춰 글자색을 바꾸는 판이라 끝까지 맑아도 된다, Hold 맑은 판을 글자가 잘 읽히는 쪽으로 되돌리는 정도(0~1), Fixed 글자색이 테마로 정해진 판이라 많이 맑아지면 안 된다
 
     class Glass
     {
@@ -78,7 +78,7 @@ namespace SGCtoys
                 }
             foreach (var g in panes)
             {
-                var look = new Look { G = g, Body = g.Tint.A / 255f, Keep = g.Fixed ? Math.Min(GlassLook.Keep(g.Keep), .45f) : GlassLook.Keep(g.Keep) * (g.Free ? 1 : 1 - .30f * GlassLook.Past), Even = Math.Max(0, 1 - 3 * GlassLook.Past), Pull = g.Free ? GlassLook.Pull : .85f, Rich = GlassLook.Rich }; float rim = g.Keep > 0 ? GlassLook.Rim(g.Rim) : g.Rim, blur = g.Free ? GlassLook.Blur : Math.Max(1, GlassLook.Blur), bend = GlassLook.Bend(g.Bend); /*글자가 많은 판은 뒤 글씨와 겹쳐 보이지 않게 원래만큼은 흐리게*/ look.Sharp = Math.Max(0, Math.Min(1, (1 - blur) * 2)); look.Bare = raw == null ? 0 : Math.Max(0, 1 - blur * 2);
+                var look = new Look { G = g, Body = g.Tint.A / 255f, Keep = g.Fixed ? Math.Min(GlassLook.Keep(g.Keep), .45f) : GlassLook.Keep(g.Keep) * (1 - (g.Free ? g.Hold : 1) * .30f * GlassLook.Past), Even = Math.Max(0, 1 - 3 * GlassLook.Past), Pull = g.Free ? GlassLook.Pull + (.85f - GlassLook.Pull) * g.Hold : .85f, Rich = GlassLook.Rich }; float rim = g.Keep > 0 ? GlassLook.Rim(g.Rim) : g.Rim, blur = g.Free ? GlassLook.Blur + (Math.Max(1, GlassLook.Blur) - GlassLook.Blur) * g.Hold : Math.Max(1, GlassLook.Blur), bend = GlassLook.Bend(g.Bend); /*글자가 많은 판은 뒤 글씨와 겹쳐 보이지 않게 원래만큼은 흐리게*/ look.Sharp = Math.Max(0, Math.Min(1, (1 - blur) * 2)); look.Bare = raw == null ? 0 : Math.Max(0, 1 - blur * 2);
                 int y0 = Math.Max(0, (int)g.R.Top - oy - 1), y1 = Math.Min(dh, (int)Math.Ceiling(g.R.Bottom) - oy + 1), x0 = Math.Max(0, (int)g.R.Left - ox - 1), x1 = Math.Min(dw, (int)Math.Ceiling(g.R.Right) - ox + 1); float inset = Math.Max(g.Band, g.Rad); if (y1 <= y0 || x1 <= x0) continue;
                 // 휘지 않는 안쪽. 화면 밖을 읽지 않게 한 점씩 여유를 둔다
                 int ix0 = Math.Max(x0, (int)Math.Ceiling(Math.Max(4, g.R.Left + inset)) - ox), ix1 = Math.Min(x1, (int)Math.Min(w - 6, g.R.Right - inset) - ox), iy0 = Math.Max(y0, (int)Math.Ceiling(Math.Max(4, g.R.Top + g.Band)) - oy), iy1 = Math.Min(y1, (int)Math.Min(h - 6, g.R.Bottom - g.Band) - oy); if (near == null || ix1 <= ix0 || iy1 <= iy0) { ix0 = ix1 = x1; iy0 = iy1 = y1; }
