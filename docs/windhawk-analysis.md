@@ -13,6 +13,8 @@
 | explorer-details-better-file-sizes | 대체 못 함. 탐색기 안의 열을 바꾸는 일 |
 | windows-11-notification-center-styler | 대체 못 함. 알림 센터 안의 모양을 바꾸는 일 |
 
+대체한 모드 9개는 18:32에 껐어요. 되돌리려면 관리자 PowerShell에서 `tools\windhawk-replaced.ps1 -On`을 실행하고 대시보드에서 DockBar, NoticeSpot, SnapGlide를 꺼요.
+
 DockBar에 아직 없는 것: 작업 표시줄 단추의 진행률과 숫자 배지, 두 번째 모니터의 독.
 
 ## 다시 확인 (2026-12-24): 완전 대체가 될까
