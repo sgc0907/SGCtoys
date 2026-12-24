@@ -44,13 +44,13 @@ namespace SGCtoys
         readonly SongUi u; readonly Spring kx = new Spring(), ky = new Spring(), shift = new Spring(), swap = new Spring(); readonly Motion move; readonly SongDisc lo = new SongDisc(), hi = new SongDisc(); readonly Pressing touch;
         readonly System.Windows.Forms.Timer tick = new System.Windows.Forms.Timer { Interval = 200 }, spin = new System.Windows.Forms.Timer { Interval = 15 }, wait = new System.Windows.Forms.Timer { Interval = 150 }; readonly System.Diagnostics.Stopwatch clock = new System.Diagnostics.Stopwatch();
         LiveGlass live; bool on, open, waiting, plain, wasIn, seeking; DateTime closeAt; float seekTo; int hot = -1, press = -1; Song n; Bitmap small, big; string smallKey, bigKey; readonly Ticker slide = new Ticker(); float lap;
-        Rectangle home, face; float W, H, cd, bx, tx; float[] cx = new float[3]; float hx; /*좋아요. 작은 판에 없으면 0*/ float foot; // 큰 판의 크기와 자리. 세로는 모두 판 아래 끝에서 잰다
+        Rectangle home, face; float W, H, cd, bx, tx, tw; /*글과 재생 막대의 너비*/ float[] cx = new float[3]; float hx; /*좋아요. 작은 판에 없으면 0*/ float foot; // 큰 판의 크기와 자리. 세로는 모두 판 아래 끝에서 잰다
 
         public SongBloom(SongUi u)
         {
             this.u = u; Text = "SongBloom"; var h = Handle; move = new Motion(this, Step1); touch = new Pressing(this, () => Redraw()); swap.Set(1);
             wait.Tick += delegate { Begin(); };
-            spin.Tick += delegate { if (!on || Moving) return; float dt = Math.Min(.1f, (float)clock.Elapsed.TotalSeconds); clock.Restart(); bool turned = Turn1(dt); if (slide.Step(lap, s, true) || turned) Paint1(); };
+            spin.Tick += delegate { if (!on || Moving) return; float dt = Math.Min(.1f, (float)clock.Elapsed.TotalSeconds); clock.Restart(); bool turned = Turn1(dt); if (slide.Step(lap, s, 1.8) || turned) Paint1(); };
             tick.Tick += delegate { if (!open) return; if (u.Stay || Inside()) { if (closeAt < DateTime.UtcNow.AddSeconds(1.5)) closeAt = DateTime.UtcNow.AddSeconds(1.5); } else if (DateTime.UtcNow > closeAt) { Close2(); return; } if (!spin.Enabled || u.Turn.X == 0) Redraw(); };
         }
         public bool On { get { return on || waiting; } } public bool Up { get { return waiting || (on && open); } } bool Moving { get { return !kx.Still || !ky.Still || !shift.Still || !swap.Still; } }
@@ -61,7 +61,7 @@ namespace SGCtoys
         public bool Plan(Rectangle pane, SongWidget w, int room)
         {
             if (on) { if (home.X == pane.X && home.Bottom == pane.Bottom) { home = pane; face = w.At; Mini(w); } return true; }
-            home = pane; face = w.At; Mini(w); bool less = Settings.Current.SongCompact; cd = (less ? 96 : 144) * s; bx = Math.Max(cx[1], cd + (32 + 97) * s); tx = bx - 97 * s; W = Math.Max(pane.Width, bx + (97 + 20) * s); H = Math.Max(cd + 32 * s, (less ? 92 : 144) * s + foot); return W <= room + 40 * s;
+            home = pane; face = w.At; Mini(w); bool less = Settings.Current.SongCompact; cd = (less ? 96 : 144) * s; bx = Math.Max(cx[1], cd + (32 + 97) * s); tx = cd + 32 * s; W = Math.Max(pane.Width, bx + (97 + 20) * s); tw = W - 20 * s - tx; H = Math.Max(cd + 32 * s, (less ? 92 : 144) * s + foot); return W <= room + 40 * s;
         }
         void Mini(SongWidget w) { for (int i = 0; i < 3; i++) { var b = w.Btn(i); cx[i] = face.X - home.X + b.X + b.Width / 2; } var q = w.Btn(-1); hx = w.Like ? face.X - home.X + q.X + q.Width / 2 : 0; foot = home.Bottom - face.Y - face.Height / 2f; }
 
@@ -116,8 +116,8 @@ namespace SGCtoys
         PointF At(int i) { float y = Base - foot, t = kx.X, x = i < 3 ? Mix(cx[i], bx + (i - 1) * 35 * s, t) : bx + (i == 3 ? -70 : 70) * s; return new PointF(home.X - Left + x, y); }
         // 좋아요(6)는 작은 판의 버튼 줄에서 큰 판의 제목 옆으로 옮겨 간다
         bool Like { get { return u.CanLike; } }
-        RectangleF Btn(int i) { var c = i == 6 ? new PointF(home.X - Left + Mix(hx > 0 ? hx : tx + 182 * s, tx + 182 * s, kx.X), Base - Mix(hx > 0 ? foot : H - 31 * s, H - 31 * s, ky.X)) : At(i); float q = (i == 1 ? 36 : 32) * s; return new RectangleF(c.X - q / 2, c.Y - q / 2, q, q); }
-        bool Bar1 { get { return !Settings.Current.SongCompact && n != null && n.Length > TimeSpan.Zero; } } RectangleF Bar { get { return new RectangleF(home.X - Left + tx, Base - H + 102 * s, 194 * s, 4 * s); } }
+        RectangleF Btn(int i) { var c = i == 6 ? new PointF(home.X - Left + Mix(hx > 0 ? hx : tx + tw - 12 * s, tx + tw - 12 * s, kx.X), Base - Mix(hx > 0 ? foot : H - 31 * s, H - 31 * s, ky.X)) : At(i); float q = (i == 1 ? 36 : 32) * s; return new RectangleF(c.X - q / 2, c.Y - q / 2, q, q); }
+        bool Bar1 { get { return !Settings.Current.SongCompact && n != null && n.Length > TimeSpan.Zero; } } RectangleF Bar { get { return new RectangleF(home.X - Left + tx, Base - H + 102 * s, tw, 4 * s); } }
         bool Can(int i) { return n != null && (i == 0 ? n.CanPrev : i == 2 ? n.CanNext : i == 3 ? n.CanShuffle : i == 4 ? n.CanRepeat : true); }
         static string T(TimeSpan t) { return t.TotalHours >= 1 ? t.ToString(@"h\:mm\:ss") : (int)t.TotalMinutes + ":" + t.Seconds.ToString("00"); }
 
@@ -147,7 +147,7 @@ namespace SGCtoys
         void Words(int px)
         {
             bool two = n.Artist.Length > 0; string head = n.Title + "\n" + n.Artist + "\n"; var c = Dock1; float w = (hx > 0 && Like ? hx : cx[0]) - 16 * s - (face.X - home.X) - px - 18 * s; string k = head + c.ToArgb() + " " + w; if (k != smallKey || small == null) { smallKey = k; Leaf(ref small, w, 44 * s, g => { SongUi.Line(g, n.Title, new RectangleF(0, two ? 0 : -4 * s, w, two ? 21 * s : face.Height), 14 * s, true, c, 0, 18 * s); if (two) SongUi.Line(g, n.Artist, new RectangleF(0, 21 * s, w, 18 * s), 12 * s, false, Color.FromArgb(185, c), 0, 18 * s); }); }
-            var m = Mine; float w2 = (Like ? 160 : 194) * s; k = head + m.ToArgb() + " " + w2 + " " + slide.Off; if (k != bigKey || big == null) { bigKey = k; Leaf(ref big, w2, 56 * s, g => { lap = SongUi.Lap(SongUi.Line(g, n.Title, new RectangleF(0, 0, w2, 29 * s), 20 * s, true, m, slide.Off, 24 * s), w2, 20 * s); SongUi.Line(g, n.Artist, new RectangleF(0, 30 * s, w2, 22 * s), 14 * s, false, Color.FromArgb(205, m), 0, 24 * s); }); }
+            var m = Mine; float w2 = tw - (Like ? 34 * s : 0); k = head + m.ToArgb() + " " + w2 + " " + slide.Off; if (k != bigKey || big == null) { bigKey = k; Leaf(ref big, w2, 56 * s, g => { lap = SongUi.Lap(SongUi.Line(g, n.Title, new RectangleF(0, 0, w2, 29 * s), 20 * s, true, m, slide.Off, 24 * s), w2, 20 * s); SongUi.Line(g, n.Artist, new RectangleF(0, 30 * s, w2, 22 * s), 14 * s, false, Color.FromArgb(205, m), 0, 24 * s); }); }
         }
         static void Leaf(ref Bitmap b, float w, float h, Action<Graphics> draw) { if (b != null) b.Dispose(); b = new Bitmap(Math.Max(1, (int)Math.Ceiling(w)), (int)Math.Ceiling(h), PixelFormat.Format32bppPArgb); using (var g = Graphics.FromImage(b)) { g.SmoothingMode = SmoothingMode.AntiAlias; g.TextRenderingHint = TextRenderingHint.AntiAlias; g.PixelOffsetMode = PixelOffsetMode.HighQuality; draw(g); } }
         static void Put(Graphics g, Bitmap b, float x, float y, float k, float a) { g.InterpolationMode = InterpolationMode.HighQualityBilinear; float w = b.Width * k, h = b.Height * k; using (var ia = new ImageAttributes()) { ia.SetColorMatrix(new ColorMatrix { Matrix33 = Math.Min(1, a) }); g.DrawImage(b, new[] { new PointF(x, y), new PointF(x + w, y), new PointF(x, y + h) }, new RectangleF(0, 0, b.Width, b.Height), GraphicsUnit.Pixel, ia); } }

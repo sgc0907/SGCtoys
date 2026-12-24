@@ -27,7 +27,7 @@ namespace SGCtoys
             if (time - last > Quiet) { spent = false; turn = 0; } last = time; if (spent) return true; turn += delta; if (Math.Abs(turn) >= 120) { spent = true; Do(turn < 0 ? 2 : 0); } return true;
         }
         // 어디든 눌린 자리. 노래 창이 커져 있고 그 바깥이면 바로 작아진다. 클릭은 가로채지 않는다
-        public static void Clicked(int x, int y) { var a = SgcApp.Instance; if (a != null && a.Song != null) a.Song.Clicked(new Point(x, y)); }
+        public static void Clicked(int x, int y) { var a = SgcApp.Instance; if (a == null) return; if (a.Song != null) a.Song.Clicked(new Point(x, y)); if (a.Find != null) a.Find.Clicked(new Point(x, y)); }
         static bool Bottom(IntPtr w) { string n = Win.ClassName(w); return n == "Progman" || n == "WorkerW" || n == "Shell_TrayWnd"; }
         static void Do(int what) { var a = SgcApp.Instance; if (a != null && a.Song != null) a.Song.Mouse(what); }
     }

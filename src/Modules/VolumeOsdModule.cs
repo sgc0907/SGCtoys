@@ -1,6 +1,7 @@
 // 볼륨 표시: 볼륨 키를 가로채 Windows 기본 볼륨 표시(화면 하단 중앙) 대신
 // 원하는 모서리에 작은 표시창을 띄운다.
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
@@ -286,74 +287,24 @@ namespace SGCtoys
     }
 
     // ---------------- 표시창 ----------------
-    class OsdForm : Form
+    // 독과 같은 유리판. 떠 있는 동안 뒤 화면을 계속 따라간다. 볼륨 휠처럼 자주 뜨니 움직임 없이 바로 나온다
+    class OsdForm : DockPane
     {
-        const int W = 194, H = 48, Margin_ = 14; // 96DPI 기준, Windows 11 기본 표시와 같은 크기
-        static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
-        const uint SWP_NOACTIVATE = 0x10, SWP_SHOWWINDOW = 0x40;
+        const int W = 194, H = 48, Margin_ = 14, Side = 28, Low = 40; // 96DPI 기준, Windows 11 기본 표시와 같은 크기. Side와 Low는 그림자 자리
 
-        int volume; bool muted;
-        readonly Timer hold = new Timer();
-        readonly Timer fade = new Timer();
-        Font iconFont, textFont;
-        float fontScale;
-        OsdTheme theme = OsdTheme.Current();
+        int volume; bool muted, following;
+        readonly Timer hold = new Timer(), fade = new Timer { Interval = 15 };
+        readonly Glass shot = new Glass(); LiveGlass live;
 
         public OsdForm()
         {
-            FormBorderStyle = FormBorderStyle.None;
-            ShowInTaskbar = false;
-            StartPosition = FormStartPosition.Manual;
-            BackColor = theme.Background;
-            DoubleBuffered = true;
-
-            hold.Tick += delegate { hold.Stop(); fade.Start(); };
-            fade.Interval = 15;
-            fade.Tick += delegate
-            {
-                double o = Opacity - 0.1;
-                if (o <= 0) { fade.Stop(); Hide(); Opacity = 1; } else Opacity = o;
-            };
+            Text = "VolumeFlyout";
+            hold.Tick += delegate { hold.Stop(); if (Motion.Calm) Gone(); else fade.Start(); };
+            fade.Tick += delegate { if (Whole <= 26) Gone(); else { Whole -= 26; Paint1(); } };
         }
+        void Gone() { fade.Stop(); following = false; if (live != null) live.Pause(); Hide(); Whole = 255; }
 
-        protected override bool ShowWithoutActivation { get { return true; } }
-
-        protected override CreateParams CreateParams
-        {
-            get
-            {
-                var cp = base.CreateParams;
-                // TOOLWINDOW | TOPMOST | TRANSPARENT(클릭 통과) | NOACTIVATE
-                cp.ExStyle |= 0x80 | 0x8 | 0x20 | 0x08000000;
-                cp.ClassStyle |= 0x00020000; // CS_DROPSHADOW
-                return cp;
-            }
-        }
-
-        protected override void OnHandleCreated(EventArgs e)
-        {
-            base.OnHandleCreated(e);
-            int round = 2; // DWMWCP_ROUND (Windows 11)
-            Native.DwmSetWindowAttribute(Handle, 33, ref round, 4);
-            ApplyTheme();
-        }
-
-        // 시스템 테마/강조색이 바뀌었을 수 있으니 띄울 때마다 다시 읽는다
-        void ApplyTheme()
-        {
-            theme = OsdTheme.Current();
-            BackColor = theme.Background;
-            int border = ColorTranslator.ToWin32(theme.Border);
-            Native.DwmSetWindowAttribute(Handle, 34 /*DWMWA_BORDER_COLOR*/, ref border, 4);
-        }
-
-        void EnsureFonts(float s)
-        {
-            if (iconFont != null && fontScale == s) return;
-            fontScale = s;
-            iconFont = new Font(Ui.IconFontName, 16f * s, GraphicsUnit.Pixel);
-            textFont = new Font(OsdTheme.TextFontName, 14f * s, GraphicsUnit.Pixel);
-        }
+        protected override CreateParams CreateParams { get { var cp = base.CreateParams; cp.ExStyle |= 0x20; return cp; } } // 클릭은 아래 창으로 지나간다
 
         public void ShowLevel(int vol, bool mute)
         {
@@ -367,61 +318,63 @@ namespace SGCtoys
 
         void Popup()
         {
-            ApplyTheme();
-            float s = DeviceDpi / 96f;
-            int w = (int)(W * s), h = (int)(H * s), m = (int)(Margin_ * s);
+            int w = S(W), h = S(H), m = S(Margin_);
             Rectangle wa = Screen.PrimaryScreen.WorkingArea;
             string pos = Settings.Current.OsdPosition;
             int x = pos.EndsWith("Left") ? wa.Left + m : wa.Right - w - m;
             int y = pos.StartsWith("Top") ? wa.Top + m : wa.Bottom - h - m;
+            var at = new Rectangle(x - S(Side), y - S(Side), w + 2 * S(Side), h + S(Side + Low));
 
-            fade.Stop(); hold.Stop();
-            hold.Interval = Settings.Current.OsdShowMs;
-            Opacity = 1;
-            Bounds = new Rectangle(x, y, w, h);
-            Native.SetWindowPos(Handle, HWND_TOPMOST, x, y, w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW);
-            Visible = true;
-            Invalidate();
+            fade.Stop(); hold.Stop(); hold.Interval = Settings.Current.OsdShowMs; Whole = 255;
+            bool fresh = !Visible || Bounds != at; Fit(at);
+            if (fresh)
+            {
+                following = false; try { shot.Take(at, s); } catch (Exception) { var px = new int[at.Width * at.Height]; for (int i = 0; i < px.Length; i++) px[i] = 0x808080; shot.Use(px, at.Width, at.Height, s); } // 잠금 화면에서는 못 읽는다
+                Judge(shot, true); Use(shot, at, Dark);
+            }
+            Paint1(); if (!Visible) Show(); Native.SetWindowPos(Handle, new IntPtr(-1), 0, 0, 0, 0, 0x13); // 맨 위로, 자리와 포커스는 그대로
+            if (!Ui.Clear) { if (live != null) live.Pause(); following = false; }
+            else if (!following)
+            {
+                if (live == null) live = new LiveGlass(this, s, (g, r) => { if (!Visible || r != Bounds) return; Judge(g, false); Use(g, r, Dark, true); });
+                if (!live.Broken) { live.Set(at, new[] { new Rectangle(x, y, w, h) }, new[] { Handle }); following = true; }
+            }
             hold.Start();
         }
+        // 유리를 맑게 해 두었으면 뒤 화면 밝기에, 아니면 테마에 맞춘다. 경계에서는 지금 색을 지켜 깜빡이지 않게
+        void Judge(Glass g, bool first)
+        {
+            bool dark = first ? OsdTheme.Current().Text.R > 128 : Dark; if (GlassLook.Bare) { float l = g.Light(new RectangleF(S(Side), S(Side), S(W), S(H))); dark = l < (first ? 135 : Dark ? 155 : 115); } Dark = dark;
+        }
+
+        protected override Rectangle Floor() { return Rectangle.Empty; }
+        protected override void Plates(List<GlassPane> l) { var p = Plate(new RectangleF(S(Side), S(Side), S(W), S(H))); p.Rad = Math.Min(p.Rad, S(H) / 2f); l.Add(p); }
 
         // Windows 11 기본 볼륨 표시(194×48)를 실측해서 맞춘 배치
-        protected override void OnPaint(PaintEventArgs e)
+        protected override void Draw(Graphics g)
         {
-            var g = e.Graphics;
-            float s = DeviceDpi / 96f;
-            EnsureFonts(s);
-            g.Clear(theme.Background);
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            float cy = ClientSize.Height / 2f;
-
+            g.TranslateTransform(S(Side), S(Side)); float cy = S(H) / 2f; Color fg = Ink;
             if (note != null)
             {
-                g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit; var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding;
-                TextRenderer.DrawText(g, noteIcon, noteGlyph ? iconFont : textFont, new Rectangle((int)(12 * s), (int)(cy - 12 * s), (int)(26 * s), (int)(24 * s)), noteOn ? theme.Fill : theme.Track, flags | TextFormatFlags.HorizontalCenter);
-                TextRenderer.DrawText(g, note, textFont, new Rectangle((int)(47 * s), (int)(cy - 12 * s), (int)(140 * s), (int)(24 * s)), theme.Text, flags | TextFormatFlags.EndEllipsis);
-                return;
+                var ic = new RectangleF(12 * s, cy - 12 * s, 26 * s, 24 * s); Color c = noteOn ? fg : Color.FromArgb(130, fg);
+                if (noteGlyph) SongUi.Glyph(g, noteIcon, ic, 16 * s, c); else SongUi.Text(g, noteIcon, ic, 14 * s, FontStyle.Regular, c, StringAlignment.Center);
+                SongUi.Text(g, note, new RectangleF(47 * s, cy - 12 * s, 140 * s, 24 * s), 14 * s, FontStyle.Regular, fg, StringAlignment.Near); return;
             }
 
             // 스피커 아이콘: 음량에 따라 물결 수가 바뀜
             string glyph = muted ? "\uE74F" : volume == 0 ? "\uE992" : volume < 34 ? "\uE993" : volume < 67 ? "\uE994" : "\uE995";
-            TextRenderer.DrawText(g, glyph, iconFont, new Rectangle((int)(8 * s), (int)(cy - 12 * s), (int)(26 * s), (int)(24 * s)),
-                theme.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding);
+            SongUi.Glyph(g, glyph, new RectangleF(9 * s, cy - 12 * s, 26 * s, 24 * s), 16 * s, fg);
 
-            // 막대: 길이 110, 두께 4
-            var track = new RectangleF(43 * s, cy - 2 * s, 110 * s, 4 * s);
-            using (var b = new SolidBrush(theme.Track)) Ui.FillPill(g, b, track);
+            // 막대: 길이 106, 두께 4. 유리 위라 강조색 대신 글자색을 쓴다
+            var track = new RectangleF(43 * s, cy - 2 * s, 106 * s, 4 * s);
+            using (var b = new SolidBrush(Color.FromArgb(64, fg))) Ui.FillPill(g, b, track);
             float fill = muted ? 0 : track.Width * volume / 100f;
-            if (fill > 0)
-                using (var b = new SolidBrush(theme.Fill))
-                    Ui.FillPill(g, b, new RectangleF(track.X, track.Y, Math.Max(fill, track.Height), track.Height));
+            if (fill > 0) using (var b = new SolidBrush(fg)) Ui.FillPill(g, b, new RectangleF(track.X, track.Y, Math.Max(fill, track.Height), track.Height));
 
             // 숫자: 오른쪽 끝에서 14px 안쪽에 오른쪽 정렬
-            g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
-            TextRenderer.DrawText(g, volume.ToString(), textFont,
-                new Rectangle((int)(150 * s), (int)(cy - 12 * s), (int)(30 * s), (int)(24 * s)), theme.Text,
-                TextFormatFlags.VerticalCenter | TextFormatFlags.Right | TextFormatFlags.NoPadding);
+            SongUi.Text(g, volume.ToString(), new RectangleF(146 * s, cy - 12 * s, 34 * s, 24 * s), 14 * s, FontStyle.Regular, fg, StringAlignment.Far);
         }
+        protected override void Dispose(bool d) { if (d) { hold.Dispose(); fade.Dispose(); if (live != null) live.End(); } base.Dispose(d); }
     }
 
     // 시스템 라이트/다크 테마와 강조색 팔레트 (Windows 기본 볼륨 표시와 같은 색)

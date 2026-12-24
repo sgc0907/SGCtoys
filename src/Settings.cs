@@ -38,6 +38,7 @@ namespace SGCtoys
         [DataMember] public bool SongBars, SongBarsCentered;       // 소리 막대, 가운데에서 위아래로
         [DataMember] public bool SongWidgetProgress;   //  위젯 아래쪽에 재생 막대
         [DataMember] public bool SongWidgetScroll;     //  긴 제목 흐르기
+        [DataMember] public int SongWidth;             //  곡 정보의 좌우 길이 (px, 100% 배율 기준)
         [DataMember] public bool SongHidePaused;       //  멈추면 위젯 숨기기
         [DataMember] public bool SongPauseOthers;      //  새로 재생하면 다른 앱 멈추기
         [DataMember] public bool SongAlwaysShow;       //  곡 창 계속 띄우기
@@ -126,7 +127,7 @@ namespace SGCtoys
             PlayEnabled = true; PlayStep = 1;
             LingoEnabled = true;
             CatMeterEnabled = true;
-            SongEnabled = SongWidget = SongOnChange = SongOnVolume = SongMouse = SongLike = true; UpdateCheck = true;
+            SongEnabled = SongWidget = SongOnChange = SongOnVolume = SongMouse = SongLike = true; SongWidth = 316; UpdateCheck = true;
             SongFilterApps = "";
             LockKeyCaps = LockKeyNum = LockKeyScroll = LockKeyInsert = LockKeyHangul = true; // LockKeysEnabled는 꺼짐
             RecordEnabled = true;
@@ -178,6 +179,7 @@ namespace SGCtoys
         {
             if (ExcludedProcesses == null) ExcludedProcesses = new List<string>();
             DockPad = Math.Max(0, Math.Min(40, DockPad)); DockEdge = Math.Max(0, Math.Min(60, DockEdge)); DockTop = Math.Max(0, Math.Min(60, DockTop)); DockClockSize = Math.Max(70, Math.Min(140, DockClockSize)); GlassClear = Math.Max(0, Math.Min(100, GlassClear)); GlassBlur = Math.Max(0, Math.Min(200, GlassBlur)); GlassRim = Math.Max(0, Math.Min(100, GlassRim)); GlassBend = Math.Max(0, Math.Min(100, GlassBend)); GlassShade = Math.Max(0, Math.Min(100, GlassShade));
+            SongWidth = Math.Max(240, Math.Min(640, SongWidth));
             VolumeStep = Math.Max(1, Math.Min(20, VolumeStep));
             OsdShowMs = Math.Max(300, Math.Min(10000, OsdShowMs));
             if (string.IsNullOrEmpty(OsdPosition)) OsdPosition = "BottomRight";

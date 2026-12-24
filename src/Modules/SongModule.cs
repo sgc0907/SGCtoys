@@ -28,6 +28,7 @@ namespace SGCtoys
             var t = new Thread(() => { Application.ThreadException += (x, e) => SgcApp.StartLog("song ui error " + e.Exception); /* 스레드마다 따로 달아야 오류 창이 뜨지 않는다 */ try { using (var u = new SongUi()) { ui = u; if (Enabled) Application.Run(u.Context); } } catch (Exception e) { SgcApp.StartLog("song ui: " + e); } }) { IsBackground = true, Name = "SongDeck ui" };
             t.SetApartmentState(ApartmentState.STA); t.Start();
         }
+        int wide; public void Restyle() { int w = Settings.Current.SongWidth; var u = ui; if (w == wide || u == null) return; wide = w; u.Post(u.Relayout); } // 막대를 끄는 동안 바로 따라온다
         public void Clicked(Point p) { var u = ui; if (u != null && u.Big) u.Post(() => u.Clicked(p)); }
         public void Mouse(int what) { var u = ui; if (u != null) u.Post(() => u.Remote(what)); } // SongMouse가 부른다
         // 보기만 하고 삼키지 않는다
@@ -69,7 +70,7 @@ namespace SGCtoys
             Now = s; SpotifyLike.Watch(s != null && !s.Hold && s.App.IndexOf("spotify", StringComparison.OrdinalIgnoreCase) >= 0 ? s.Title : null); if (s == null) { CloseBig(); Relayout(); first = false; return; }
             if (s.App != badgeApp) { badgeApp = s.App; Badge = null; string app = s.App; ThreadPool.QueueUserWorkItem(delegate { var b = FindIcon(app); Post(() => { if (badgeApp == app) { Badge = b; Redraw(); } }); }); }
             if (changedSong && bloom.On) { bloom.Fresh(); bloom.Next(); } else if (changedSong && !first && !s.Hold && s.Playing && Settings.Current.SongOnChange && !flyout.Up && Free()) OpenBig(2600);
-            first = false; if (widget == null || bars == null || !s.Playing) Relayout(); if (changedSong && widget != null) widget.StartScroll(1500); Redraw();
+            first = false; if (widget == null || bars == null || !s.Playing) Relayout(); if (changedSong && widget != null) widget.StartScroll(1500); Redraw(); if (s.Playing && widget != null) widget.Keep();
         }
         // 마우스만으로 조작: 0 이전, 1 재생·멈춤, 2 다음, 3 크게 보기. 눌린 버튼이 잠깐 눌려 보여서 바로 알아챌 수 있다
         public void Remote(int what)
@@ -129,14 +130,14 @@ namespace SGCtoys
             Theme = OsdTheme.Current(); if (Stay && !Big && !opening) OpenBig(3000); var c = Settings.Current; var dock = SgcApp.Instance == null ? null : SgcApp.Instance.Dock; bool free = dock != null && dock.Enabled && TestPlace == null; var tb = free ? IntPtr.Zero : FindWindow("Shell_TrayWnd", null); RECT r; bool want = c.SongWidget && !(!bloom.On && c.SongHidePaused && Now != null && !Now.Playing && DateTime.UtcNow > pausedAt.AddSeconds(10)), wantBars = c.SongBars && Now != null && Now.Playing && !FullScreen(); bool show = Now != null && (want || wantBars) && tb != IntPtr.Zero && !Other(); Rectangle at = Rectangle.Empty, ab = Rectangle.Empty;
             if (free) // DockBar를 쓸 때: 독 왼쪽 빈자리에 같은 유리판을 깔고 그 위에
             {
-                var room = dock.SongArea(); int bw = c.SongBars ? SongBars.WidthAt(S) : 0, bg = bw > 0 && c.SongWidget ? (int)(8 * S) : 0, h = (int)(48 * S), pad = (int)(Math.Max(6, Math.Min(16, c.DockPad)) * S), w = Math.Min(c.SongWidget ? (int)(316 * S) : 0, room.Width - 2 * pad - bg - bw); show = (Now != null || bloom.On) && (want || wantBars) && !room.IsEmpty && w >= (c.SongWidget ? (int)(160 * S) : 0);
+                var room = dock.SongArea(); int bw = c.SongBars ? SongBars.WidthAt(S) : 0, bg = bw > 0 && c.SongWidget ? (int)(8 * S) : 0, h = (int)(48 * S), pad = (int)(Math.Max(6, Math.Min(16, c.DockPad)) * S), w = Math.Min(c.SongWidget ? (int)(c.SongWidth * S) : 0, room.Width - 2 * pad - bg - bw); show = (Now != null || bloom.On) && (want || wantBars) && !room.IsEmpty && w >= (c.SongWidget ? (int)(160 * S) : 0);
                 if (show) { at = new Rectangle(room.X + pad, room.Y + (room.Height - h) / 2, w, h); ab = new Rectangle(want ? at.Right + bg : at.X, at.Y, bw, h); } SongMouse.Corner = Rectangle.Empty; pane = show ? new Rectangle(room.X, room.Y, 2 * pad + (want ? w : 0) + (wantBars ? bw : 0) + (want && wantBars ? bg : 0), room.Height) : Rectangle.Empty; if (show) { var sc = Screen.PrimaryScreen.Bounds; SongMouse.Corner = Rectangle.FromLTRB(sc.Left, pane.Top, pane.Right, sc.Bottom); SongMouse.Plate = pane; SongMouse.Idle = Rectangle.Empty; Rise(dock, pane); } else { Sink(dock); var sc = Screen.PrimaryScreen.Bounds; SongMouse.Idle = room.IsEmpty ? Rectangle.Empty : Rectangle.FromLTRB(sc.Left, room.Top, room.Right, sc.Bottom); }
             }
             else if (Off() && show && GetWindowRect(tb, out r))
             {
                 if (DateTime.UtcNow > nextStart) { nextStart = DateTime.UtcNow.AddSeconds(start.IsEmpty ? 3 : 30); ThreadPool.QueueUserWorkItem(delegate { Rectangle x, y; FindButtons(tb, out x, out y); Post(() => { if (x != start || y != firstApp) { start = x; firstApp = y; Relayout(); } }); }); }
                 RECT k = r, t = r; var re = Native.FindWindowEx(tb, IntPtr.Zero, "ReBarWindow32", null); var ts = re == IntPtr.Zero ? re : Native.FindWindowEx(re, IntPtr.Zero, "MSTaskSwWClass", null); if (ts != IntPtr.Zero) GetWindowRect(ts, out k); var tn = Native.FindWindowEx(tb, IntPtr.Zero, "TrayNotifyWnd", null); if (tn != IntPtr.Zero) GetWindowRect(tn, out t);
-                int bw = c.SongBars ? SongBars.WidthAt(S) : 0, bg = bw > 0 && c.SongWidget ? (int)(8 * S) : 0, full = (c.SongWidget ? (int)(300 * S) : 0) + bg + bw, h = (int)(40 * S), gap = (int)(8 * S), x0 = r.l + (int)(12 * S), limit = firstApp.Width > 0 ? firstApp.Left : k.l; if (start.Width > 0) { if (start.Left - r.l < 150 * S) x0 = start.Right + 2 * gap; else limit = Math.Min(limit, start.Left); }
+                int bw = c.SongBars ? SongBars.WidthAt(S) : 0, bg = bw > 0 && c.SongWidget ? (int)(8 * S) : 0, full = (c.SongWidget ? (int)((c.SongWidth - 16) * S) : 0) + bg + bw, h = (int)(40 * S), gap = (int)(8 * S), x0 = r.l + (int)(12 * S), limit = firstApp.Width > 0 ? firstApp.Left : k.l; if (start.Width > 0) { if (start.Left - r.l < 150 * S) x0 = start.Right + 2 * gap; else limit = Math.Min(limit, start.Left); }
                 int w = Math.Min(full, limit - gap - x0); int least = (c.SongWidget ? (int)(160 * S) : 0) + bg + bw; if (w < least) { w = full; x0 = t.l - w - 2 * gap; } // 왼쪽 정렬이면 트레이 앞에
                 w -= bg + bw; at = new Rectangle(x0 - r.l, (r.b - r.t - h) / 2, w, h); if (TestPlace != null) { at = TestPlace.Value; at.Offset(-r.l, -r.t); } ab = new Rectangle(want ? at.Right + bg : at.X, at.Y, bw, h); show = !start.IsEmpty;
             }
@@ -218,11 +219,11 @@ namespace SGCtoys
     {
         static readonly Stopwatch clock = Stopwatch.StartNew(); double at; bool on; public float Off; public bool On { get { return on; } }
         public void Start(int delay) { at = clock.Elapsed.TotalSeconds + delay / 1000.0; on = Settings.Current.SongWidgetScroll; Off = 0; } public void Stop() { on = false; Off = 0; }
-        // 한 박자. 다시 그려야 하면 true. again이면 잠깐 쉬고 또 돈다
-        public bool Step(float lap, float s, bool again)
+        // 한 박자. 다시 그려야 하면 true. rest초 쉬고 또 돈다. 0이면 한 바퀴로 끝
+        public bool Step(float lap, float s, double rest)
         {
             if (!on) return false; double t = clock.Elapsed.TotalSeconds - at; if (t < 0) return false; if (lap <= 0 || !Settings.Current.SongWidgetScroll) { bool was = Off != 0; Stop(); return was; }
-            const double ramp = .6; double v = 36 * s, end = lap / v + ramp; if (t >= end) { Off = 0; if (again) at = clock.Elapsed.TotalSeconds + 1.8; else on = false; return true; }
+            const double ramp = .6; double v = 36 * s, end = lap / v + ramp; if (t >= end) { Off = 0; if (rest > 0) at = clock.Elapsed.TotalSeconds + rest; else on = false; return true; }
             double u = end - t, d = t < ramp ? v * t * t / (2 * ramp) : u < ramp ? lap - v * u * u / (2 * ramp) : v * (t - ramp / 2); if (d < 0) d = 0; if (d > lap) d = lap; Off = (float)d; return true;
         }
     }
@@ -238,12 +239,13 @@ namespace SGCtoys
             Render(); Stir(); StartScroll(1500);
         }
         public override void Dispose() { if (flash != null) flash.Dispose(); roll.Dispose(); beat.Dispose(); if (still != null) still.Dispose(); disc.Dispose(); base.Dispose(); }
-        // 긴 제목은 곡이 바뀌면 한 바퀴, 마우스를 올려 두면 계속 돈다
+        // 긴 제목은 재생 중이거나 마우스를 올려 둔 동안 쉬어 가며 계속 돈다. 멈춘 곡은 돌던 바퀴만 마친다
         readonly System.Windows.Forms.Timer roll = new System.Windows.Forms.Timer { Interval = 15 }; readonly Ticker slide = new Ticker(); float over, lap;
+        public void Keep() { if (!roll.Enabled && lap > 0 && !Held && Settings.Current.SongWidgetScroll) StartScroll(1500); } // 다시 재생하면 또 흐른다
         public void StartScroll(int delay) { slide.Start(delay); if (slide.On && Alive) roll.Start(); else roll.Stop(); }
         void Roll()
         {
-            if (Held && Bare) { roll.Stop(); slide.Stop(); return; } /*큰 판에 덮인 동안 흘러가 버리지 않게. 다시 드러나면 처음부터 돈다*/ if (slide.Step(lap, u.S, tracking)) Render(); if (!slide.On) roll.Stop();
+            if (Held && Bare) { roll.Stop(); slide.Stop(); return; } /*큰 판에 덮인 동안 흘러가 버리지 않게. 다시 드러나면 처음부터 돈다*/ if (slide.Step(lap, u.S, tracking ? 1.8 : u.Now != null && u.Now.Playing ? 3 : 0)) Render(); if (!slide.On) roll.Stop();
         }
         public void Put(Rectangle r)
         {
@@ -251,7 +253,7 @@ namespace SGCtoys
             string k = Ui.TaskbarIsLight().ToString(); if (size || k != look) { look = k; Render(); }
         }
         string look;
-        public bool Like { get { return u.CanLike && at.Width >= 230 * u.S; } } float Edge { get { return Btn(Like ? -1 : 0).X; } } // 글자가 끝나는 곳
+        public bool Like { get { return u.CanLike && at.Width >= 270 * u.S; } } float Edge { get { return Btn(Like ? -1 : 0).X; } } // 글자가 끝나는 곳
         // -1 좋아요, 0 이전, 1 재생, 2 다음
         public RectangleF Btn(int i) { if (Bare) { float q = (i == 1 ? 36 : 32) * u.S, cx = at.Width - (i == 2 ? 16 : i == 1 ? 51 : i == 0 ? 86 : 119) * u.S; return new RectangleF(cx - q / 2, (at.Height - q) / 2, q, q); } float z = 26 * u.S; return new RectangleF(at.Width - (3 - i) * (z + u.S) - 5 * u.S, (at.Height - z) / 2, z, z); }
 
@@ -357,7 +359,7 @@ namespace SGCtoys
         public SongFlyout(SongUi u)
         {
             this.u = u; Text = "SongFlyout"; y.Set(1); touch = new Pressing(this, Fresh); move = new Motion(this, Step1);
-            roll.Tick += delegate { if (slide.Step(lap, s, true)) Fresh(); if (!slide.On) roll.Stop(); };
+            roll.Tick += delegate { if (slide.Step(lap, s, 1.8)) Fresh(); if (!slide.On) roll.Stop(); };
             tick.Tick += delegate { var n = Now1(); if (u.Stay || new RectangleF(n.X + Left, n.Y + Top, n.Width, n.Height).Contains(Cursor.Position)) { if (closeAt < DateTime.UtcNow.AddSeconds(1.5)) closeAt = DateTime.UtcNow.AddSeconds(1.5); } else if (DateTime.UtcNow > closeAt) { Close2(); return; } Fresh(); };
         }
         public bool Has(Point p) { return new Rectangle(Left + S(Side), Top + S(Gap), size.Width, size.Height).Contains(p); }
