@@ -15,3 +15,6 @@ models/
 
 # 설치 파일 (tools/make-setup.ps1로 만듦)
 dist/
+
+# 이 PC에서만 보는 할 일 목록
+TODO.md

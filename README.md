@@ -4,7 +4,7 @@
 
 ## 새 PC에 설치하기
 
-1. 아래 두 파일을 **같은 폴더**에 받아요. (비공개 저장소라 GitHub에 로그인해야 받아져요)
+1. 아래 두 파일을 **같은 폴더**에 받아요.
    - [SGCtoys-Setup.exe](https://github.com/sgc0907/SGCtoys/releases/latest/download/SGCtoys-Setup.exe)
    - [SGCtoys-settings.json](https://github.com/sgc0907/SGCtoys/releases/latest/download/SGCtoys-settings.json) (내 설정)
 2. `SGCtoys-Setup.exe`를 실행하고 **설치**를 눌러요. 관리자 권한은 필요 없어요.
@@ -59,3 +59,13 @@
 - `find\build.cmd`: 파일 색인 도우미 `SGCfind.exe` 만들기. 바꾸면 대시보드에서 다시 켜야 적용돼요.
 - `build.cmd`: `SGCtoys.exe` 만들기. Windows에 들어 있는 컴파일러를 써요.
 - `tools/make-setup.ps1`: 설치 파일을 `dist` 폴더에 만들기. `models` 폴더의 엔진 파일, winget으로 설치한 FFmpeg, Visual Studio의 C++ 런타임이 필요해요.
+
+## 설치 파일에 같이 들어 있는 프로그램
+
+| 프로그램 | 쓰는 곳 | 라이선스 |
+|---|---|---|
+| [FFmpeg](https://ffmpeg.org) ([gyan.dev](https://www.gyan.dev/ffmpeg/builds/) full 빌드) | RecDeck, PlayDeck, ViewDeck | GPL v3 |
+| [mpv](https://github.com/mpv-player/mpv) (libmpv) | PlayDeck | GPL v2 이상 |
+| [llama.cpp](https://github.com/ggml-org/llama.cpp) | LingoDeck | MIT |
+
+각 프로그램의 소스 코드는 위 주소에서 받을 수 있어요.
