@@ -59,7 +59,7 @@ namespace SGCtoys
             pages["view"] = BuildView;
             pages["play"] = BuildPlay;
             pages["sync"] = BuildSync;
-            pages["clock"] = BuildClock; pages["glass"] = BuildGlass; pages["size"] = BuildSize;
+            pages["dock"] = BuildDock; pages["clock"] = BuildClock; pages["glass"] = BuildGlass; pages["size"] = BuildSize;
 
             // Dock=Top은 나중에 추가한 것이 위로 가므로 역순으로 추가
             AddNav("lighting", "\uE781", "Lighting", () => Settings.Current.LightingWithMonitorOff);
@@ -71,6 +71,7 @@ namespace SGCtoys
             AddGroup("파일과 연결");
             AddNav("glass", "\uE790", "GlassLook", () => Settings.Current.GlassLookEnabled);
             AddNav("clock", "\uE823", "DockClock", () => Settings.Current.DockClockEnabled);
+            AddNav("dock", "\uE75B", "DockBar", () => Settings.Current.DockEnabled);
             AddGroup("독과 유리");
             AddNav("volume", "\uE767", "VolumeFlyout", () => Settings.Current.VolumeOsdEnabled);
             AddNav("song", "\uE8D6", "SongDeck", () => Settings.Current.SongEnabled);

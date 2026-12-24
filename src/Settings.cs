@@ -49,11 +49,12 @@ namespace SGCtoys
         [DataMember] public bool SnapGlideEnabled;     // SnapGlide: 창 자석 붙기와 미끄러짐
         [DataMember] public bool DockEnabled;          // DockBar: Mac 스타일 독
         [DataMember] public List<string> DockPins;     // 비어 있으면(null) Windows 작업 표시줄에 고정한 앱
+        [DataMember] public int DockPad, DockEdge, DockTop; // 독 안쪽 여백, 아래 빈칸, 위 빈칸 (px)
         [DataMember] public bool DockClockEnabled;     // DockClock: 독 시계 고치기
         [DataMember] public int DockClockSize;         //  %, 70~140
         [DataMember] public bool DockClockSeconds, DockClockDate;
         [DataMember] public bool GlassLookEnabled;     // GlassLook: 유리판 값 고치기
-        [DataMember] public int GlassClear, GlassBlur, GlassRim; // 투명도, 흐림, 테두리 빛 (0~100)
+        [DataMember] public int GlassClear, GlassBlur, GlassRim, GlassBend, GlassShade; // 투명도, 흐림(0~200), 테두리 빛, 굴절, 그림자 (0~100)
         [DataMember] public bool SizeEnabled;          // SizeDeck: 탐색기에 폴더 크기
         [DataMember] public bool SyncEnabled;          // SyncDeck: Syncthing 켜기 + 트레이 상태
         [DataMember] public string SyncHome;           // 비우면 SyncTrayzor가 쓰던 자리
@@ -123,8 +124,8 @@ namespace SGCtoys
             SongFilterApps = "";
             LockKeyCaps = LockKeyNum = LockKeyScroll = LockKeyInsert = LockKeyHangul = true; // LockKeysEnabled는 꺼짐
             RecordEnabled = true;
-            DockClockSize = 100; DockClockSeconds = DockClockDate = true;
-            GlassClear = GlassRim = 50; GlassBlur = 100;
+            DockPad = DockEdge = DockTop = 8; DockClockSize = 100; DockClockSeconds = DockClockDate = true;
+            GlassClear = GlassRim = GlassBend = GlassShade = 50; GlassBlur = 100;
             FindEnabled = true;
             FindHotkey = "Alt+Space";
             RecordHotkey = "Shift+F1";
@@ -170,7 +171,7 @@ namespace SGCtoys
         void Normalize()
         {
             if (ExcludedProcesses == null) ExcludedProcesses = new List<string>();
-            DockClockSize = Math.Max(70, Math.Min(140, DockClockSize)); GlassClear = Math.Max(0, Math.Min(100, GlassClear)); GlassBlur = Math.Max(0, Math.Min(100, GlassBlur)); GlassRim = Math.Max(0, Math.Min(100, GlassRim));
+            DockPad = Math.Max(0, Math.Min(40, DockPad)); DockEdge = Math.Max(0, Math.Min(60, DockEdge)); DockTop = Math.Max(0, Math.Min(60, DockTop)); DockClockSize = Math.Max(70, Math.Min(140, DockClockSize)); GlassClear = Math.Max(0, Math.Min(100, GlassClear)); GlassBlur = Math.Max(0, Math.Min(200, GlassBlur)); GlassRim = Math.Max(0, Math.Min(100, GlassRim)); GlassBend = Math.Max(0, Math.Min(100, GlassBend)); GlassShade = Math.Max(0, Math.Min(100, GlassShade));
             VolumeStep = Math.Max(1, Math.Min(20, VolumeStep));
             OsdShowMs = Math.Max(300, Math.Min(10000, OsdShowMs));
             if (string.IsNullOrEmpty(OsdPosition)) OsdPosition = "BottomRight";

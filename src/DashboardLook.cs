@@ -1,4 +1,4 @@
-// 대시보드 페이지: DockClock, GlassLook, SizeDeck
+// 대시보드 페이지: DockBar, DockClock, GlassLook, SizeDeck
 using System;
 using System.Windows.Forms;
 
@@ -7,9 +7,20 @@ namespace SGCtoys
     partial class Dashboard
     {
         // 끄는 동안 화면에 바로 보이고, 놓으면 저장한다. 움직이면 그 모듈이 켜진다
-        SoftSlider Slide(int min, int max, int home, Func<int> get, Action<int> set)
+        SoftSlider Slide(int min, int max, int home, Func<int> get, Action<int> set, string unit = "%")
         {
-            var s = new SoftSlider(min, max, home); s.SetSilently(get()); s.Moved += v => { set(v); app.Restyle(); }; s.Done += delegate { Save(); }; syncers.Add(() => s.SetSilently(get())); return s;
+            var s = new SoftSlider(min, max, home) { Unit = unit }; s.SetSilently(get()); s.Moved += v => { set(v); app.Restyle(); }; s.Done += delegate { Save(); }; syncers.Add(() => s.SetSilently(get())); return s;
+        }
+
+        Control BuildDock()
+        {
+            var c = new Func<Settings>(() => Settings.Current); var page = NewPage("DockBar", "작업 표시줄 대신 쓰는 독의 위아래 빈칸과 두께를 골라요");
+            page.Controls.Add(ModuleCard("\uE75B", "DockBar 사용", "끄면 Windows 작업 표시줄이 돌아와요.", () => c().DockEnabled, v => c().DockEnabled = v));
+            page.Controls.Add(new Card()
+                .Add(Row("독 위 빈칸", "독과 그 위에 놓인 창 사이예요. 크게 연 창은 여기까지만 내려와요.", Slide(0, 60, 8, () => c().DockTop, v => c().DockTop = v, "px"))).Add(Divider())
+                .Add(Row("독 아래 빈칸", "독과 화면 아래쪽 끝 사이예요.", Slide(0, 60, 8, () => c().DockEdge, v => c().DockEdge = v, "px"))).Add(Divider())
+                .Add(Row("독 안쪽 여백", "아이콘 위아래와 유리판 사이예요. 늘리면 독이 두꺼워져요.", Slide(0, 40, 8, () => c().DockPad, v => c().DockPad = v, "px")))
+                .Add(ButtonBar("원래 값으로", (Action)(() => { c().DockPad = c().DockEdge = c().DockTop = 8; Settings.Save(); })))); return page;
         }
 
         Control BuildClock()
@@ -28,10 +39,12 @@ namespace SGCtoys
             var c = new Func<Settings>(() => Settings.Current); var page = NewPage("GlassLook", "독, FindDeck, 곡 정보 같은 유리판이 얼마나 비칠지 골라요");
             page.Controls.Add(ModuleCard("\uE790", "GlassLook 사용", "끄면 원래 유리로 돌아가요.", () => c().GlassLookEnabled, v => c().GlassLookEnabled = v));
             page.Controls.Add(new Card()
-                .Add(Row("투명도", "높일수록 뒤 화면이 더 비쳐요. 80%를 넘기면 배경에 따라 글자가 잘 안 보일 수 있어요.", Slide(0, 100, 50, () => c().GlassClear, v => { c().GlassClear = v; c().GlassLookEnabled = true; }))).Add(Divider())
-                .Add(Row("흐림", "낮출수록 뒤 화면의 모양이 또렷하게 보여요.", Slide(0, 100, 100, () => c().GlassBlur, v => { c().GlassBlur = v; c().GlassLookEnabled = true; }))).Add(Divider())
-                .Add(Row("테두리 빛", "유리 가장자리가 반짝이는 정도예요.", Slide(0, 100, 50, () => c().GlassRim, v => { c().GlassRim = v; c().GlassLookEnabled = true; })))
-                .Add(ButtonBar("원래 값으로", (Action)(() => { c().GlassClear = c().GlassRim = 50; c().GlassBlur = 100; Settings.Save(); }))));
+                .Add(Row("투명도", "높일수록 뒤 화면이 더 비쳐요. 100%는 색을 입히지 않은 맑은 유리예요.", Slide(0, 100, 50, () => c().GlassClear, v => { c().GlassClear = v; c().GlassLookEnabled = true; }))).Add(Divider())
+                .Add(Row("흐림", "0%면 뒤 화면이 그대로 보이고, 200%면 색만 은은하게 번져요.", Slide(0, 200, 100, () => c().GlassBlur, v => { c().GlassBlur = v; c().GlassLookEnabled = true; }))).Add(Divider())
+                .Add(Row("테두리 빛", "유리 가장자리가 반짝이는 정도예요.", Slide(0, 100, 50, () => c().GlassRim, v => { c().GlassRim = v; c().GlassLookEnabled = true; }))).Add(Divider())
+                .Add(Row("굴절", "유리 가장자리에서 뒤 화면이 휘는 정도예요.", Slide(0, 100, 50, () => c().GlassBend, v => { c().GlassBend = v; c().GlassLookEnabled = true; }))).Add(Divider())
+                .Add(Row("그림자", "유리판 아래에 드리우는 그림자의 진하기예요.", Slide(0, 100, 50, () => c().GlassShade, v => { c().GlassShade = v; c().GlassLookEnabled = true; })))
+                .Add(ButtonBar("원래 값으로", (Action)(() => { c().GlassClear = c().GlassRim = c().GlassBend = c().GlassShade = 50; c().GlassBlur = 100; Settings.Save(); }))));
             page.Controls.Add(new Card().Add(Row("알아 둘 점", "막대를 끄는 동안 독과 시계에서 바로 볼 수 있어요. 다른 유리판은 다음에 열 때 바뀌어요. Windows 설정에서 투명 효과를 끄면 유리 대신 단색으로 보여요.", null))); return page;
         }
 

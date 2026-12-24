@@ -46,11 +46,12 @@ namespace SGCtoys
                 else a.Exe = pin;
             }
             catch (Exception e) { SgcApp.StartLog("dock pin " + Path.GetFileName(pin) + ": " + e.Message); }
-            if (Path.GetFileName(pin) == "File Explorer.lnk" || a.Aumid == "Microsoft.Windows.Explorer") { a.Name = "파일 탐색기"; if (!File.Exists(a.Exe)) a.Exe = Environment.ExpandEnvironmentVariables(@"%WINDIR%\explorer.exe"); } a.Key = "pin:" + pin; a.Icon = Picture(pin, px) ?? (a.Exe != "" ? Picture(a.Exe, px) : null); return a;
+            if (Path.GetFileName(pin) == "File Explorer.lnk" || a.Aumid == "Microsoft.Windows.Explorer") { a.Name = "파일 탐색기"; if (!File.Exists(a.Exe)) a.Exe = Environment.ExpandEnvironmentVariables(@"%WINDIR%\explorer.exe"); } a.Key = "pin:" + pin; a.Icon = Picture(Mine(a.Exe) ? a.Exe : pin, px) ?? (a.Exe != "" ? Picture(a.Exe, px) : null); return a;
         }
         static string Clean(string n) { return n.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) ? n.Substring(0, n.Length - 4) : n; }
         static string AppName(string aumid) { foreach (var x in FindApps.All) if (x.Target != null && x.Target.EndsWith("\\" + aumid, StringComparison.OrdinalIgnoreCase)) return x.Title; return null; }
-        public static Bitmap Picture(string path, int px) { try { return Even(FindIcons.Shell(path, px), px); } catch (Exception) { return null; } }
+        static bool Mine(string path) { return Path.GetFileName(path).Equals("SGCtoys.exe", StringComparison.OrdinalIgnoreCase); }
+        public static Bitmap Picture(string path, int px) { try { if (Mine(path)) using (var i = Ui.MakeAppIcon(true, px)) return Even(i.ToBitmap(), px); /*Windows는 예전 아이콘을 오래 기억한다*/ return Even(FindIcons.Shell(path, px), px); } catch (Exception) { return null; } }
         // 아이콘마다 다른 여백을 잘라 눈에 보이는 크기를 맞춘다. 꽉 찬 네모는 조금 작게
         static Bitmap Even(Bitmap b, int px)
         {
