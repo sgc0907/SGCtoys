@@ -346,7 +346,8 @@ namespace SGCtoys
             page.Controls.Add(Section("파일과 연결"));
             page.Controls.Add(Group(
                 ModuleRow("\uF012", "ZipDeck", "탐색기 우클릭으로 압축하고 풀기, 압축 파일 안 보기", () => Settings.Current.ZipEnabled, v => Settings.Current.ZipEnabled = v),
-                ModuleRow("\uE895", "SyncDeck", "Syncthing을 켜 두고 동기화 상태를 트레이에 표시", () => Settings.Current.SyncEnabled, v => Settings.Current.SyncEnabled = v)));
+                ModuleRow("\uE895", "SyncDeck", "Syncthing을 켜 두고 동기화 상태를 트레이에 표시", () => Settings.Current.SyncEnabled, v => Settings.Current.SyncEnabled = v),
+                ModuleRow("\uE8BD", "TalkDeck", "카카오톡 아래 광고를 가리고 목록을 그만큼 늘리기", () => Settings.Current.TalkEnabled, v => Settings.Current.TalkEnabled = v)));
 
             page.Controls.Add(Section("제외 프로그램"));
             page.Controls.Add(BuildExclusionCard());

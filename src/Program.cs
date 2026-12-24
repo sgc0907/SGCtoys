@@ -113,6 +113,7 @@ namespace SGCtoys
         public readonly LockKeysModule LockKeys;
         public readonly CatMeterModule CatMeter = new CatMeterModule();
         public SyncModule Sync { get; private set; }
+        public readonly TalkModule Talk = new TalkModule();
         // 시작 단계 시간 기록 (%APPDATA%\SGCtoys\startup.log) — 부팅 직후 늦게 뜨는지 확인용
         public static readonly System.Diagnostics.Stopwatch Since = System.Diagnostics.Stopwatch.StartNew();
         public static void StartLog(string what)
@@ -245,7 +246,7 @@ namespace SGCtoys
             OtpHotkey.Reload(s.OtpHotkey);
             OtpHotkey.SetEnabled(true);
             Lingo.SetEnabled(s.LingoEnabled);
-            CatMeter.SetEnabled(s.CatMeterEnabled); Sync.SetEnabled(s.SyncEnabled);
+            CatMeter.SetEnabled(s.CatMeterEnabled); Sync.SetEnabled(s.SyncEnabled); Talk.SetEnabled(s.TalkEnabled);
             Song.SetEnabled(s.SongEnabled);
             LockKeys.SetEnabled(s.LockKeysEnabled);
             Record.Reload(s.RecordHotkey);
@@ -336,7 +337,7 @@ namespace SGCtoys
             OtpTray.Hide();
             LingoEngine.Stop();
             Record.Shutdown();
-            CatMeter.SetEnabled(false); Sync.Shutdown();
+            CatMeter.SetEnabled(false); Sync.Shutdown(); Talk.SetEnabled(false);
             Song.SetEnabled(false);
             SystemEvents.SessionSwitch -= OnSessionSwitch;
             SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;

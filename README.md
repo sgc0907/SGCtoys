@@ -33,6 +33,7 @@
 | SnapClip · PasteDrop | F1 화면 캡처, 탐색기에 붙여넣으면 이미지 파일로 저장 |
 | RecDeck | 화면 녹화 (Shift+F1) |
 | SyncDeck | Syncthing을 켜 두고 폴더와 기기 상태를 트레이에서 보기 |
+| TalkDeck | 카카오톡 아래 광고 가리기 |
 | ZipDeck | 압축과 풀기 |
 | ViewDeck | 이미지 보기, 90도 돌려 저장 |
 | PlayDeck | 동영상 재생, 찍은 지점으로 정확히 이동, 90도 돌려 저장 |

@@ -44,6 +44,7 @@ namespace SGCtoys
         [DataMember] public bool LockKeysEnabled;      // LockFlyout
         [DataMember] public bool LockKeyCaps, LockKeyNum, LockKeyScroll, LockKeyInsert, LockKeyHangul;
         [DataMember] public bool CatMeterEnabled;      // CatMeter: 트레이 고양이 + CPU·RAM·GPU
+        [DataMember] public bool TalkEnabled;          // TalkDeck: 카카오톡 광고 가리기
         [DataMember] public bool SyncEnabled;          // SyncDeck: Syncthing 켜기 + 트레이 상태
         [DataMember] public string SyncHome;           // 비우면 SyncTrayzor가 쓰던 자리
         [DataMember] public bool CatMeterPlaced;       // 처음 한 번 작업 표시줄에 꺼내 놓았는지
