@@ -183,9 +183,11 @@ namespace SGCtoys
             for (int i = 0; i < 256; i++) for (int k = 1; k < 8; k++) t[k][i] = t[0][t[k - 1][i] & 255] ^ (t[k - 1][i] >> 8);
             return t;
         }
-        static uint Crc32(byte[] b, int n)
+        static uint Crc32(byte[] b, int n) { return Crc32(0, b, n); }
+        public static uint Crc1(uint c, byte b) { return T[0][(c ^ b) & 255] ^ (c >> 8); }
+        public static uint Crc32(uint seed, byte[] b, int n)
         {
-            uint c = 0xFFFFFFFF; int i = 0;
+            uint c = ~seed; int i = 0;
             uint[] t0 = T[0], t1 = T[1], t2 = T[2], t3 = T[3], t4 = T[4], t5 = T[5], t6 = T[6], t7 = T[7];
             for (; i + 8 <= n; i += 8)
             {

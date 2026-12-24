@@ -23,6 +23,15 @@ namespace SGCtoys
         public DateTime? Time;   // UTC
     }
 
+    // 형식별 읽기: Next로 항목을 넘기고 Read로 그 내용을 읽는다 (0이면 끝)
+    abstract class ZipReader : IDisposable
+    {
+        public abstract ZipEntry Next(int index);
+        public abstract int Read(byte[] buf);
+        public abstract double Fraction { get; }
+        public abstract void Dispose();
+    }
+
     enum ZipConflict { Overwrite, KeepBoth, Skip }
 
     // 작업 하나의 상태와 화면으로 물어볼 것들
@@ -30,6 +39,7 @@ namespace SGCtoys
     {
         public volatile bool Cancel;
         public string Password;
+        public string Charset;   // 파일 이름 언어를 직접 고른 경우 ("CP932" 등), null = 자동
         public Action<string, double> Progress = delegate { };         // 지금 파일, 0~1
         public Func<string, bool, string> AskPassword = delegate { return null; };  // 압축 파일, 틀렸는지 → 암호 (null = 취소)
         public Func<string, ZipConflict> AskConflict = delegate { return ZipConflict.KeepBoth; };
@@ -40,28 +50,33 @@ namespace SGCtoys
 
     static class ZipEngine
     {
-        public static readonly string[] Extensions = { "zip", "7z", "rar", "tar", "gz", "tgz", "bz2", "tbz2", "xz", "txz", "zst", "tzst", "cab", "lzh", "lha", "iso", "cbz", "zipx" };
-        static readonly string[] RawExt = { ".gz", ".bz2", ".xz", ".zst", ".lzma", ".z" };
+        public static readonly string[] Extensions = { "zip", "zipx", "7z", "rar", "alz", "egg", "tar", "gz", "tgz", "bz2", "bz", "tbz", "tbz2", "xz", "txz", "zst", "tzst", "lzma", "tlz", "lz", "z", "cab", "lzh", "lha", "001", "iso", "cbz", "cpio", "rpm", "deb", "xar" };
+        static readonly string[] RawExt = { ".gz", ".bz2", ".xz", ".zst", ".lzma", ".z", ".lz", ".bz" };
 
         // ---------------------------------------------------------------
         // 읽기
         // ---------------------------------------------------------------
-        sealed class Reader : IDisposable
+        sealed class Reader : ZipReader
         {
-            public IntPtr A; public bool Raw; readonly bool zip; readonly string file; public readonly long Length;
-            public Reader(string file, string password, bool raw)
+            public IntPtr A; public bool Raw; readonly bool zip; string temp; readonly string file; public readonly long Length;
+            readonly Encoding pick;
+            public Reader(string file, string password, string charset, bool raw)
             {
-                this.file = file; Raw = raw;
-                Length = LongFile.Length(file);
+                this.file = file; Raw = raw; pick = ZipNames.Enc(charset);
+                var vol = ZipVolumes.All(file); foreach (var v in vol) Length += LongFile.Length(v);
+                if (vol.Count > 1 && file.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) vol[vol.Count - 1] = temp = ZipSpan.Fix(vol);
                 A = archive_read_new();
                 archive_read_support_filter_all(A);
                 if (raw) archive_read_support_format_raw(A); else archive_read_support_format_all(A);
-                zip = ZipNames.IsZip(file);
-                string cs = ZipNames.Charset(file);
+                zip = temp != null || ZipNames.IsZip(file);
+                string cs = charset ?? ZipNames.Charset(file);
                 if (cs != null) archive_read_set_options(A, "zip:hdrcharset=" + cs);
                 if (!string.IsNullOrEmpty(password))
                     foreach (var enc in new[] { Encoding.UTF8, Encoding.GetEncoding(949) }) archive_read_add_passphrase(A, Z(enc.GetBytes(password)));
-                if (archive_read_open_filename_w(A, LongFile.P(file), (IntPtr)(1 << 18)) < -20) { string m = Err(A); Dispose(); throw new ZipError(Korean(m)); }
+                var ptr = new IntPtr[vol.Count + 1]; int rc;
+                try { for (int i = 0; i < vol.Count; i++) ptr[i] = Marshal.StringToHGlobalUni(LongFile.P(vol[i])); rc = archive_read_open_filenames_w(A, ptr, (IntPtr)(1 << 18)); }
+                finally { foreach (var x in ptr) if (x != IntPtr.Zero) Marshal.FreeHGlobal(x); }
+                if (rc < -20) { string m = Err(A); Dispose(); throw new ZipError(Korean(m)); }
             }
             static byte[] Z(byte[] b) { Array.Resize(ref b, b.Length + 1); return b; }
 
@@ -73,13 +88,14 @@ namespace SGCtoys
                 if (w != null) { bool odd = false; foreach (char c in w) { if (c > 255) return w; if (c > 127) odd = true; } if (!odd) return w; }
                 int n = 0; while (Marshal.ReadByte(bytes, n) != 0) n++;
                 var b = new byte[n]; Marshal.Copy(bytes, b, 0, n);
+                if (pick != null) return pick.GetString(b);
                 try { return new UTF8Encoding(false, true).GetString(b); } catch { }
                 try { return Encoding.GetEncoding(949, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback).GetString(b); } catch { }
                 return w ?? Encoding.Default.GetString(b);
             }
 
             // 끝이면 null
-            public ZipEntry Next(int index)
+            public override ZipEntry Next(int index)
             {
                 IntPtr e; int rc = archive_read_next_header(A, out e);
                 if (rc == 1) return null;
@@ -91,38 +107,58 @@ namespace SGCtoys
                 z.HardLink = Name(archive_entry_hardlink_w(e), archive_entry_hardlink(e));
                 if (z.HardLink != null) z.HardLink = Clean(z.HardLink);
                 z.IsLink = type == 0xA000;
-                z.Path = Raw ? Clean(System.IO.Path.GetFileNameWithoutExtension(file)) : Clean(p);
+                z.Path = Raw ? Clean(RawName(file)) : Clean(p);
                 if (archive_entry_size_is_set(e) != 0) z.Size = archive_entry_size(e);
                 z.Encrypted = archive_entry_is_encrypted(e) != 0;
                 long t = archive_entry_mtime(e);
                 if (t > 0 && t < 253402300799L) z.Time = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(t);
                 return z;
             }
-            public double Fraction { get { return Length > 0 ? Math.Min(1.0, archive_filter_bytes(A, -1) / (double)Length) : 0; } }
-            public void Dispose() { if (A != IntPtr.Zero) { archive_read_free(A); A = IntPtr.Zero; } }
+            public override int Read(byte[] buf)
+            {
+                while (true) { long n = (long)archive_read_data(A, buf, (IntPtr)buf.Length); if (n == -10) continue; if (n < 0) throw Fail(A); return (int)n; }
+            }
+            public override double Fraction { get { return Length > 0 ? Math.Min(1.0, archive_filter_bytes(A, -1) / (double)Length) : 0; } }
+            public override void Dispose() { if (A != IntPtr.Zero) { archive_read_free(A); A = IntPtr.Zero; } if (temp != null) { try { File.Delete(temp); } catch { } temp = null; } }
         }
 
         // 압축 형식을 못 알아보면 단독 gz/xz 등으로 다시 시도
-        static Reader Open(string file, string password, out ZipEntry first)
+        static string RawName(string f)
         {
+            string n = System.IO.Path.GetFileName(f), x = System.IO.Path.GetExtension(n).ToLowerInvariant();
+            if (n.Length > 4 && char.IsDigit(n[n.Length - 1]) && x.Length == 4) n = n.Substring(0, n.Length - 4); // .001
+            return System.IO.Path.GetFileNameWithoutExtension(n);
+        }
+
+        static ZipReader Open(string file, ZipJob job, out ZipEntry first)
+        {
+            string password = job.Password; file = ZipVolumes.First(file);
+            if (EstReader.Is(file)) { var x = new EstReader(file, password, job.Charset); first = x.Next(0); return x; }
             Reader r = null;
-            try { r = new Reader(file, password, false); first = r.Next(0); return r; }
+            try { r = new Reader(file, password, job.Charset, false); first = r.Next(0); return r; }
             catch (ZipError)
             {
                 if (r != null) r.Dispose();
-                if (Array.IndexOf(RawExt, System.IO.Path.GetExtension(file).ToLowerInvariant()) < 0) throw;
+                if (Array.IndexOf(RawExt, System.IO.Path.GetExtension(ZipVolumes.Base(file)).ToLowerInvariant()) < 0) throw;
             }
             catch { if (r != null) r.Dispose(); throw; }
-            r = new Reader(file, password, true);
+            r = new Reader(file, password, job.Charset, true);
             try { first = r.Next(0); return r; } catch { r.Dispose(); throw; }
         }
 
         public static List<ZipEntry> List(string file, ZipJob job)
         {
             var l = new List<ZipEntry>(); ZipEntry e;
-            using (var r = Open(file, job.Password, out e))
+            using (var r = Open(file, job, out e))
                 for (; e != null; e = r.Next(e.Index + 1)) { job.Check(); l.Add(e); }
+            Empty(l.Count > 0, file);
             return l;
+        }
+
+        // libarchive는 UDF로 만든 iso를 빈 것으로 읽는다 → 성공한 척하지 않고 알린다
+        static void Empty(bool any, string file)
+        {
+            if (!any) throw new ZipError(file.EndsWith(".iso", StringComparison.OrdinalIgnoreCase) ? "이 iso는 ZipDeck이 읽지 못해요. 우클릭 → 탑재로 열어 주세요." : "압축 파일 안에 파일이 없어요.");
         }
 
         // map: 항목 → 저장할 전체 경로 (null = 건너뜀)
@@ -149,8 +185,9 @@ namespace SGCtoys
         {
             var buf = new byte[1 << 18]; ZipEntry e; string lastDir = null;
             using (var closing = new Closer())
-            using (var r = Open(file, job.Password, out e))
+            using (var r = Open(file, job, out e))
             {
+                Empty(e != null, file);
                 for (; e != null; e = r.Next(e.Index + 1))
                 {
                     job.Check();
@@ -182,11 +219,8 @@ namespace SGCtoys
                             while (true)
                             {
                                 job.Check();
-                                long n = (long)archive_read_data(r.A, buf, (IntPtr)buf.Length);
-                                if (n == 0) break;
-                                if (n == -10) continue;
-                                if (n < 0) throw Fail(r.A);
-                                fs.Write(buf, 0, (int)n);
+                                int n = r.Read(buf); if (n == 0) break;
+                                fs.Write(buf, 0, n);
                                 job.Progress(e.Path, r.Fraction);
                             }
                             fs.Flush(); if (e.Time != null) LongFile.SetTime(fs.SafeFileHandle, e.Time.Value);
@@ -229,13 +263,30 @@ namespace SGCtoys
         public static void Test(string file, ZipJob job)
         {
             var buf = new byte[1 << 18]; ZipEntry e;
-            using (var r = Open(file, job.Password, out e))
+            using (var r = Open(file, job, out e))
                 for (; e != null; e = r.Next(e.Index + 1))
                 {
                     if (e.IsDir || e.IsLink || e.HardLink != null) continue;
-                    long n; while ((n = (long)archive_read_data(r.A, buf, (IntPtr)buf.Length)) != 0) { job.Check(); if (n == -10) continue; if (n < 0) throw Fail(r.A); }
+                    while (r.Read(buf) != 0) job.Check();
                     job.Files++;
                 }
+        }
+
+        // egg의 LZMA 블록: 앞 4바이트(버전·속성 길이)와 속성 5바이트를 .lzma 머리로 바꿔 libarchive로 푼다
+        public static Stream Lzma(Stream raw, long size)
+        {
+            var m = new MemoryStream(); raw.CopyTo(m); var c = m.ToArray();
+            if (c.Length < 9 || size > 1 << 30) throw new InvalidDataException();
+            var b = new byte[c.Length + 4]; Array.Copy(c, 4, b, 0, 5); BitConverter.GetBytes(size).CopyTo(b, 5); Array.Copy(c, 9, b, 13, c.Length - 9);
+            var h = GCHandle.Alloc(b, GCHandleType.Pinned); IntPtr a = archive_read_new();
+            try
+            {
+                archive_read_support_filter_all(a); archive_read_support_format_raw(a); IntPtr e; var o = new byte[size]; var t = new byte[1 << 18]; int n = 0;
+                if (archive_read_open_memory(a, h.AddrOfPinnedObject(), (IntPtr)b.Length) != 0 || archive_read_next_header(a, out e) < -20) throw new InvalidDataException();
+                while (n < o.Length) { long k = (long)archive_read_data(a, t, (IntPtr)Math.Min(t.Length, o.Length - n)); if (k <= 0) throw new InvalidDataException(); Array.Copy(t, 0, o, n, (int)k); n += (int)k; }
+                return new MemoryStream(o);
+            }
+            finally { archive_read_free(a); h.Free(); }
         }
 
         static Exception Fail(IntPtr a)
@@ -412,7 +463,8 @@ namespace SGCtoys
         [DllImport(D, CallingConvention = C)] static extern int archive_read_support_format_raw(IntPtr a);
         [DllImport(D, CallingConvention = C, CharSet = CharSet.Ansi)] static extern int archive_read_set_options(IntPtr a, string o);
         [DllImport(D, CallingConvention = C)] static extern int archive_read_add_passphrase(IntPtr a, byte[] p);
-        [DllImport(D, CallingConvention = C, CharSet = CharSet.Unicode)] static extern int archive_read_open_filename_w(IntPtr a, string f, IntPtr block);
+        [DllImport(D, CallingConvention = C)] static extern int archive_read_open_filenames_w(IntPtr a, IntPtr[] f, IntPtr block);
+        [DllImport(D, CallingConvention = C)] static extern int archive_read_open_memory(IntPtr a, IntPtr b, IntPtr n);
         [DllImport(D, CallingConvention = C)] static extern int archive_read_next_header(IntPtr a, out IntPtr e);
         [DllImport(D, CallingConvention = C)] static extern IntPtr archive_read_data(IntPtr a, byte[] b, IntPtr n);
         [DllImport(D, CallingConvention = C)] static extern long archive_filter_bytes(IntPtr a, int i);
@@ -449,9 +501,91 @@ namespace SGCtoys
         [DllImport(D, CallingConvention = C)] static extern void archive_entry_set_mtime(IntPtr e, long t, int ns);
     }
 
+    // 분할 압축: 이름.zip.001/.002…, 이름.part1.rar/.part2.rar…, 이름.rar/.r00/.r01…  어느 조각을 눌러도 첫 조각부터 이어서 읽는다
+    static class ZipVolumes
+    {
+        static readonly System.Text.RegularExpressions.Regex Num = new System.Text.RegularExpressions.Regex(@"^(.*\.)(\d{3})$"), Part = new System.Text.RegularExpressions.Regex(@"^(.*\.part)(\d+)(\.rar)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        // 조각 번호를 뗀 이름
+        public static string Base(string f)
+        {
+            var m = Num.Match(f); if (m.Success) return m.Groups[1].Value.TrimEnd('.');
+            m = Part.Match(f); return m.Success ? m.Groups[1].Value.Substring(0, m.Groups[1].Length - 5) + ".rar" : f;
+        }
+        public static string First(string f)
+        {
+            var m = Num.Match(f); string c = null;
+            if (System.Text.RegularExpressions.Regex.IsMatch(f, @"\.z\d\d$", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+            {   // 이름.z01 … 이름.zip: 목록은 마지막 .zip에 있다
+                c = Path.ChangeExtension(f, ".zip"); if (!LongFile.Exists(c)) throw new ZipError("마지막 조각이 없어요: " + Path.GetFileName(c)); return c;
+            }
+            if (m.Success) c = m.Groups[1].Value + "001";
+            else if ((m = Part.Match(f)).Success) c = m.Groups[1].Value + "1".PadLeft(m.Groups[2].Length, '0') + m.Groups[3].Value;
+            if (c == null) return f;
+            if (!LongFile.Exists(c)) throw new ZipError("첫 번째 조각이 없어요: " + Path.GetFileName(c));
+            return c;
+        }
+        public static List<string> All(string f)
+        {
+            var l = new List<string> { f }; var m = Num.Match(f); var p = Part.Match(f);
+            if (f.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+            {
+                for (int i = 1; i < 100; i++) { string z = f.Substring(0, f.Length - 2) + i.ToString("00"); if (!LongFile.Exists(z)) break; l.Insert(i - 1, z); }
+                return l;
+            }
+            for (int i = 2; ; i++)
+            {
+                string n = m.Success ? m.Groups[1].Value + i.ToString("000") : p.Success ? p.Groups[1].Value + i.ToString().PadLeft(p.Groups[2].Length, '0') + p.Groups[3].Value
+                    : f.EndsWith(".rar", StringComparison.OrdinalIgnoreCase) && i < 102 ? f.Substring(0, f.Length - 2) + (i - 2).ToString("00") : null;
+                if (n == null || !LongFile.Exists(n)) return l; l.Add(n);
+            }
+        }
+    }
+
+    // .z01+.zip: 목록의 위치가 "몇 번째 조각의 몇 번째 바이트"라서, 이어 붙인 위치로 고친 마지막 조각을 임시로 만든다
+    static class ZipSpan
+    {
+        public static string Fix(List<string> v)
+        {
+            var start = new long[v.Count]; for (int i = 1; i < v.Count; i++) start[i] = start[i - 1] + LongFile.Length(v[i - 1]);
+            byte[] b; using (var fs = LongFile.OpenRead(v[v.Count - 1])) { if (fs.Length > 1 << 30) throw new ZipError("마지막 조각이 너무 커서 풀 수 없어요."); b = new byte[fs.Length]; int o = 0, n; while (o < b.Length && (n = fs.Read(b, o, b.Length - o)) > 0) o += n; }
+            int e = b.Length - 22; while (e >= 0 && BitConverter.ToUInt32(b, e) != 0x06054b50) e--;
+            if (e < 0) throw new ZipError("압축 파일이 손상됐어요.");
+            int disk = BitConverter.ToUInt16(b, e + 4), cdDisk = BitConverter.ToUInt16(b, e + 6); long cd = BitConverter.ToUInt32(b, e + 16);
+            if (disk != v.Count - 1) throw new ZipError("조각이 모자라요. " + (disk + 1) + "개 중 " + v.Count + "개만 있어요.");
+            long total = start[v.Count - 1] + b.Length;
+            if (cdDisk != disk || cd == 0xFFFFFFFF || total >= 0xFFFFFFFFL) throw new ZipError("이 분할 zip은 아직 풀 수 없어요.");
+            for (int i = (int)cd; i + 46 <= e && BitConverter.ToUInt32(b, i) == 0x02014b50; i += 46 + BitConverter.ToUInt16(b, i + 28) + BitConverter.ToUInt16(b, i + 30) + BitConverter.ToUInt16(b, i + 32))
+            {
+                int d = BitConverter.ToUInt16(b, i + 34); if (d >= start.Length) throw new ZipError("압축 파일이 손상됐어요.");
+                BitConverter.GetBytes((uint)(start[d] + BitConverter.ToUInt32(b, i + 42))).CopyTo(b, i + 42); b[i + 34] = b[i + 35] = 0;
+            }
+            b[e + 4] = b[e + 5] = b[e + 6] = b[e + 7] = 0; b[e + 8] = b[e + 10]; b[e + 9] = b[e + 11];
+            BitConverter.GetBytes((uint)(start[v.Count - 1] + cd)).CopyTo(b, e + 16);
+            string t = Path.GetTempFileName(); File.WriteAllBytes(t, b); return t;
+        }
+    }
+
+    // 조각들을 하나의 파일처럼 읽기
+    sealed class VolumeStream : ReadOnlyStream
+    {
+        readonly List<FileStream> f = new List<FileStream>(); readonly long len; long pos;
+        public VolumeStream(List<string> v) { try { foreach (var p in v) { f.Add(LongFile.OpenRead(p)); len += f[f.Count - 1].Length; } } catch { Dispose(true); throw; } }
+        public override bool CanSeek { get { return true; } } public override long Length { get { return len; } } public override long Position { get { return pos; } set { pos = value; } }
+        public override int Read(byte[] b, int o, int n)
+        {
+            long p = pos; foreach (var x in f) { if (p < x.Length) { x.Position = p; n = x.Read(b, o, n); pos += n; return n; } p -= x.Length; } return 0;
+        }
+        protected override void Dispose(bool d) { foreach (var x in f) x.Dispose(); base.Dispose(d); }
+    }
+
     // zip 파일 이름의 글자 인코딩 판별. UTF-8 표시가 없는 이름은 만든 프로그램마다 달라서(한국 윈도우 CP949, 맥 UTF-8, 일본 CP932) 직접 살펴본다
     static class ZipNames
     {
+        public static readonly string[][] Languages = {
+            new[] { "CP949", "한국어" }, new[] { "CP932", "일본어 (日本語)" }, new[] { "CP936", "중국어 간체 (简体)" }, new[] { "CP950", "중국어 번체 (繁體)" },
+            new[] { "CP1252", "서유럽어 (영어·프랑스어·독일어)" }, new[] { "CP1251", "러시아어 (Русский)" }, new[] { "CP874", "태국어 (ไทย)" }, new[] { "CP1258", "베트남어 (Tiếng Việt)" }, new[] { "UTF-8", "유니코드 (UTF-8)" } };
+        public static Encoding Enc(string cs) { return cs == null ? null : cs == "UTF-8" ? Encoding.UTF8 : Encoding.GetEncoding(int.Parse(cs.Substring(2))); }
+
         public static bool IsZip(string file)
         {
             try { using (var fs = LongFile.OpenRead(file)) return fs.ReadByte() == 'P' && fs.ReadByte() == 'K'; } catch { return false; }
@@ -461,7 +595,7 @@ namespace SGCtoys
         {
             try
             {
-                using (var fs = LongFile.OpenRead(file))
+                using (var fs = new VolumeStream(ZipVolumes.All(file)))
                 {
                     var h = new byte[4]; if (fs.Read(h, 0, 4) < 4 || h[0] != 'P' || h[1] != 'K') return null;
                     int tail = (int)Math.Min(fs.Length, 65557 + 20); var t = new byte[tail];

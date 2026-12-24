@@ -14,19 +14,22 @@ namespace SGCtoys
     static class ZipTasks
     {
         // mode: smart(내용이 하나면 여기, 여럿이면 새 폴더), here, sub. dir가 null이면 압축 파일이 있는 폴더. pick: 고른 항목만(null = 전부)
-        public static bool Extract(IList<string> files, string mode, string dir, string password)
+        public static bool Extract(IList<string> files, string mode, string dir, string password, string charset = null, int show = 0)
         {
+            // 분할 압축의 조각을 여러 개 골랐으면 한 번만
+            var once = new List<string>(); foreach (var f in files) { string v = f; try { v = ZipVolumes.First(f); } catch (ZipError) { } if (!once.Contains(v)) once.Add(v); }
+            files = once;
             return ZipProgress.Run(null, "압축 풀기", (job, ui) =>
             {
                 foreach (var f in files)
                 {
-                    job.Password = password; ui.Title(Path.GetFileName(f));
+                    job.Password = password; job.Charset = charset; ui.Title(Path.GetFileName(f));
                     string baseDir = dir ?? LongFile.Parent(f), dst = baseDir;
                     if (mode == "sub" || (mode == "smart" && Roots(ZipEngine.List(f, job)) > 1)) dst = LongFile.Unique(Join(baseDir, Stem(f)));
                     LongFile.CreateDirs(dst);
                     ZipEngine.Extract(f, e => Join(dst, e.Path), job);
                 }
-            });
+            }, show);
         }
 
         public static bool Compress(IList<string> items, string output, string format, int level, string password)
@@ -49,7 +52,7 @@ namespace SGCtoys
 
         public static string Stem(string f)
         {
-            string n = Path.GetFileName(f);
+            string n = Path.GetFileName(ZipVolumes.Base(f));
             foreach (var x in new[] { ".tar.gz", ".tar.bz2", ".tar.xz", ".tar.zst" }) if (n.EndsWith(x, StringComparison.OrdinalIgnoreCase)) return n.Substring(0, n.Length - x.Length);
             string s = Path.GetFileNameWithoutExtension(n).TrimEnd(' ', '.');
             return s.Length > 0 && s != n ? s : n + "_풀기";
@@ -79,14 +82,15 @@ namespace SGCtoys
         public void Title(string t) { try { BeginInvoke((Action)(() => title.Text = t)); } catch { } }
 
         // 끝까지 됐으면 true. 작업은 뒤에서 돌고, 0.3초 안에 끝나면 창을 보이지 않는다
-        public static bool Run(IWin32Window owner, string what, Action<ZipJob, ZipProgress> work)
+        // show: 최소 이만큼(ms)은 창을 보여 준다 (0 = 금방 끝나면 안 보임)
+        public static bool Run(IWin32Window owner, string what, Action<ZipJob, ZipProgress> work, int show = 0)
         {
             using (var f = new ZipProgress(what, owner != null))
             {
                 var h = f.Handle;
-                var t = new Thread(() => { try { work(f.job, f); } catch (Exception e) { f.error = e; } f.finished = true; try { f.BeginInvoke((Action)f.Close); } catch { } }) { IsBackground = true };
+                var t = new Thread(() => { try { var w = Stopwatch.StartNew(); work(f.job, f); f.cur = 1; if (show > w.ElapsedMilliseconds) Thread.Sleep(show - (int)w.ElapsedMilliseconds); } catch (Exception e) { f.error = e; } f.finished = true; try { f.BeginInvoke((Action)f.Close); } catch { } }) { IsBackground = true };
                 t.SetApartmentState(ApartmentState.STA); t.Start();
-                if (!t.Join(300) || !f.finished) f.ShowDialog(owner);
+                if (!t.Join(show > 0 ? 0 : 300) || !f.finished) f.ShowDialog(owner);
                 t.Join();
                 if (f.error is ZipCanceled) return false;
                 if (f.error != null) { MessageBox.Show(owner, f.error.Message, "ZipDeck", MessageBoxButtons.OK, MessageBoxIcon.Warning); return false; }
@@ -208,18 +212,21 @@ namespace SGCtoys
 
         readonly string file; readonly ListView list; readonly Label where, status; readonly ImageList icons = new ImageList { ColorDepth = ColorDepth.Depth32Bit };
         readonly List<Control> actions = new List<Control>();
-        Node root = new Node(), cur; string password; int sortCol; bool sortDesc; string temp;
+        Node root = new Node(), cur; string password, charset; int sortCol; bool sortDesc; string temp;
 
         public ZipWindow(string file)
         {
             this.file = file;
             AutoScaleDimensions = new SizeF(96, 96); AutoScaleMode = AutoScaleMode.Dpi;
-            Text = Path.GetFileName(file) + " - ZipDeck"; try { Icon = new Icon(ZipShell.IconFile); } catch { Icon = Ui.MakeAppIcon(true, 32); } Font = new Font("Segoe UI", 10f); BackColor = Ui.Window;
+            Text = Path.GetFileName(file) + " - ZipDeck"; try { string x = Path.GetExtension(file).TrimStart('.').ToLowerInvariant(); string ic = ZipShell.IconFile(x); Icon = new Icon(File.Exists(ic) ? ic : ZipShell.IconFile("zip")); } catch { Icon = Ui.MakeAppIcon(true, 32); } Font = new Font("Segoe UI", 10f); BackColor = Ui.Window;
             ClientSize = new Size(860, 540); MinimumSize = new Size(520, 320); StartPosition = FormStartPosition.CenterScreen; KeyPreview = true;
             var top = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 48, Padding = new Padding(10, 8, 10, 4), WrapContents = false };
-            Act(top, "알아서 풀기", () => { if (ZipTasks.Extract(new[] { file }, "smart", null, password)) Close(); });
-            Act(top, "위치 골라서 풀기…", () => { string d = ZipTasks.PickFolder(this, LongFile.Parent(file)); if (d != null) ZipTasks.Extract(new[] { file }, "here", d, password); });
+            Act(top, "알아서 풀기", () => { if (ZipTasks.Extract(new[] { file }, "smart", null, password, charset)) Close(); });
+            Act(top, "위치 골라서 풀기…", () => { string d = ZipTasks.PickFolder(this, LongFile.Parent(file)); if (d != null) ZipTasks.Extract(new[] { file }, "here", d, password, charset); });
             Act(top, "고른 것만 풀기…", () => { var s = Selected(); if (s.Count == 0) { status.Text = "먼저 아래에서 파일을 골라 주세요."; return; } string d = ZipTasks.PickFolder(this, LongFile.Parent(file)); if (d != null) ExtractTo(s, d); });
+            var lang = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 210, Margin = new Padding(8, 3, 0, 0), DropDownHeight = 260 };
+            lang.Items.Add("파일 이름 언어: 자동"); foreach (var l in ZipNames.Languages) lang.Items.Add(l[1]); lang.SelectedIndex = 0; top.Controls.Add(lang); actions.Add(lang); lang.Enabled = false;
+            lang.SelectedIndexChanged += delegate { charset = lang.SelectedIndex == 0 ? null : ZipNames.Languages[lang.SelectedIndex - 1][0]; Load2(); }; // 바꾸면 바로 이름을 다시 읽어 보여 준다
             where = new Label { Dock = DockStyle.Top, Height = 28, Padding = new Padding(14, 4, 14, 0), ForeColor = Ui.SubText, AutoEllipsis = true, UseMnemonic = false };
             status = new Label { Dock = DockStyle.Bottom, Height = 30, Padding = new Padding(14, 6, 14, 0), ForeColor = Ui.SubText, AutoEllipsis = true, UseMnemonic = false };
             list = new ListView { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, BorderStyle = BorderStyle.None, SmallImageList = icons, HideSelection = false, AllowDrop = true };
@@ -254,8 +261,8 @@ namespace SGCtoys
         void Load2()
         {
             status.Text = "여는 중…"; List<ZipEntry> l = null; string pw = null;
-            if (!ZipProgress.Run(this, "여는 중", (job, ui) => { ui.Title(Path.GetFileName(file)); l = ZipEngine.List(file, job); pw = job.Password; })) { Close(); return; }
-            password = pw;
+            if (!ZipProgress.Run(this, "여는 중", (job, ui) => { ui.Title(Path.GetFileName(file)); job.Password = password; job.Charset = charset; l = ZipEngine.List(file, job); pw = job.Password; })) { Close(); return; }
+            password = pw; root = new Node(); cur = null;
             foreach (var e in l)
             {
                 if (e.Path.Length == 0) continue;
@@ -351,7 +358,7 @@ namespace SGCtoys
             string pw = password;
             bool ok = ZipProgress.Run(this, "압축 풀기", (job, ui) =>
             {
-                ui.Title(Path.GetFileName(file)); job.Password = pw;
+                ui.Title(Path.GetFileName(file)); job.Password = pw; job.Charset = charset;
                 ZipEngine.Extract(file, e =>
                 {
                     if (!e.Path.StartsWith(pre, StringComparison.OrdinalIgnoreCase) || e.Path.Length <= pre.Length) return null;
