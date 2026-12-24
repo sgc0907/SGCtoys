@@ -43,14 +43,14 @@ namespace SGCtoys
     {
         readonly SongUi u; readonly Spring kx = new Spring(), ky = new Spring(), shift = new Spring(), swap = new Spring(); readonly Motion move; readonly SongDisc lo = new SongDisc(), hi = new SongDisc(); readonly Pressing touch;
         readonly System.Windows.Forms.Timer tick = new System.Windows.Forms.Timer { Interval = 200 }, spin = new System.Windows.Forms.Timer { Interval = 15 }, wait = new System.Windows.Forms.Timer { Interval = 150 }; readonly System.Diagnostics.Stopwatch clock = new System.Diagnostics.Stopwatch();
-        LiveGlass live; bool on, open, waiting, plain, wasIn, seeking; DateTime closeAt; float seekTo; int hot = -1, press = -1; Song n; Bitmap small, big; string smallKey, bigKey;
+        LiveGlass live; bool on, open, waiting, plain, wasIn, seeking; DateTime closeAt; float seekTo; int hot = -1, press = -1; Song n; Bitmap small, big; string smallKey, bigKey; readonly Ticker slide = new Ticker(); float lap;
         Rectangle home, face; float W, H, cd, bx, tx; float[] cx = new float[3]; float hx; /*좋아요. 작은 판에 없으면 0*/ float foot; // 큰 판의 크기와 자리. 세로는 모두 판 아래 끝에서 잰다
 
         public SongBloom(SongUi u)
         {
             this.u = u; Text = "SongBloom"; var h = Handle; move = new Motion(this, Step1); touch = new Pressing(this, () => Redraw()); swap.Set(1);
             wait.Tick += delegate { Begin(); };
-            spin.Tick += delegate { if (!on || Moving) return; float dt = Math.Min(.1f, (float)clock.Elapsed.TotalSeconds); clock.Restart(); if (Turn1(dt)) Paint1(); };
+            spin.Tick += delegate { if (!on || Moving) return; float dt = Math.Min(.1f, (float)clock.Elapsed.TotalSeconds); clock.Restart(); bool turned = Turn1(dt); if (slide.Step(lap, s, true) || turned) Paint1(); };
             tick.Tick += delegate { if (!open) return; if (u.Stay || Inside()) { if (closeAt < DateTime.UtcNow.AddSeconds(1.5)) closeAt = DateTime.UtcNow.AddSeconds(1.5); } else if (DateTime.UtcNow > closeAt) { Close2(); return; } if (!spin.Enabled || u.Turn.X == 0) Redraw(); };
         }
         public bool On { get { return on || waiting; } } public bool Up { get { return waiting || (on && open); } } bool Moving { get { return !kx.Still || !ky.Still || !shift.Still || !swap.Still; } }
@@ -67,7 +67,7 @@ namespace SGCtoys
 
         public void Open(int ms)
         {
-            var end = DateTime.UtcNow.AddMilliseconds(ms); if (!Up || end > closeAt) closeAt = end; if (waiting) return; if (on) { if (!open) { open = true; kx.T = ky.T = 1; move.Go(); } return; }
+            var end = DateTime.UtcNow.AddMilliseconds(ms); if (!Up || end > closeAt) closeAt = end; if (waiting) return; if (on) { if (!open) { open = true; slide.Start(1100); kx.T = ky.T = 1; move.Go(); } return; }
             var sc = Screen.PrimaryScreen.Bounds; int top = home.Bottom - (int)H - S(44); Fit(Rectangle.FromLTRB(Math.Max(sc.Left, home.X - S(36)), top, home.X + (int)W + S(40), Math.Min(sc.Bottom, home.Bottom + S(44)))); waiting = true; hot = press = -1; seeking = false;
             // 우리 창을 뺀 뒤 화면을 먼저 받아야 작은 판이 유리에 비치지 않는다. 받자마자 시작한다
             if (Ui.Clear) { if (live == null) live = new LiveGlass(this, s, (g, r) => { if (!On || r != Bounds) return; Judge(g, waiting); Use(g, r, Dark, true); if (waiting) Begin(); }); if (!live.Broken) { var hide = new List<IntPtr> { Handle }; foreach (var h in DockModule.SongWindows) if (h != Handle) hide.Add(h); if (DockModule.SongPane != IntPtr.Zero) hide.Add(DockModule.SongPane); live.Set(Bounds, new[] { new Rectangle(home.X, home.Bottom - (int)H, (int)W, (int)H) }, hide.ToArray()); wait.Start(); return; } }
@@ -76,7 +76,7 @@ namespace SGCtoys
         void Begin()
         {
             wait.Stop(); if (!waiting) return; waiting = false; plain = Back == null || Strip != Bounds; if (plain) { var g = new Glass(); try { g.Take(Bounds, s); } catch (Exception) { } Judge(g, true); Use(g, Bounds, Dark, true); }
-            on = open = true; n = u.Now ?? n; kx.Set(0); ky.Set(0); swap.Set(1); clock.Restart(); Paint1(); Show(); Native.SetWindowPos(Handle, new IntPtr(-1), 0, 0, 0, 0, 0x13); Wev.DwmFlush(); u.Covered(true); // 새로 뜬 창은 다음 장면에야 보인다. 그 전에 작은 판을 감추면 한 장면이 빈다
+            on = open = true; slide.Start(1100); n = u.Now ?? n; kx.Set(0); ky.Set(0); swap.Set(1); clock.Restart(); Paint1(); Show(); Native.SetWindowPos(Handle, new IntPtr(-1), 0, 0, 0, 0, 0x13); Wev.DwmFlush(); u.Covered(true); // 새로 뜬 창은 다음 장면에야 보인다. 그 전에 작은 판을 감추면 한 장면이 빈다
             kx.T = ky.T = 1; if (Motion.Calm) { kx.Set(1); ky.Set(1); Paint1(); } hot = Hit(PointToClient(Cursor.Position)); tick.Start(); spin.Start(); move.Go();
         }
         public void Close2() { if (waiting) { Drop(); return; } if (!open) return; wasIn = Inside(); open = false; seeking = false; kx.T = ky.T = 0; move.Go(); }
@@ -84,10 +84,10 @@ namespace SGCtoys
         // 움직임 없이 바로 작은 판에 넘긴다
         public void Drop()
         {
-            wait.Stop(); waiting = false; if (live != null) live.Pause(); if (!on) return; on = open = false; tick.Stop(); spin.Stop(); hot = press = -1; Wev.DwmFlush(); u.Covered(false); Hide();
+            wait.Stop(); waiting = false; if (live != null) live.Pause(); if (!on) return; on = open = false; slide.Stop(); tick.Stop(); spin.Stop(); hot = press = -1; Wev.DwmFlush(); u.Covered(false); Hide();
         }
         public void Fresh() { if (u.Now != null) n = u.Now; if (on) Redraw(); }
-        public void Next() { if (!on) return; swap.Set(0); swap.T = 1; closeAt = DateTime.UtcNow.AddSeconds(2.2); if (!open) Open(2200); move.Go(); } // 떠 있는 동안 곡이 또 바뀌었다
+        public void Next() { if (!on) return; slide.Start(1100); swap.Set(0); swap.T = 1; closeAt = DateTime.UtcNow.AddSeconds(2.2); if (!open) Open(2200); move.Go(); } // 떠 있는 동안 곡이 또 바뀌었다
 
         void Judge(Glass g, bool first)
         {
@@ -147,7 +147,7 @@ namespace SGCtoys
         void Words(int px)
         {
             bool two = n.Artist.Length > 0; string head = n.Title + "\n" + n.Artist + "\n"; var c = Dock1; float w = (hx > 0 && Like ? hx : cx[0]) - 16 * s - (face.X - home.X) - px - 18 * s; string k = head + c.ToArgb() + " " + w; if (k != smallKey || small == null) { smallKey = k; Leaf(ref small, w, 44 * s, g => { SongUi.Line(g, n.Title, new RectangleF(0, two ? 0 : -4 * s, w, two ? 21 * s : face.Height), 14 * s, true, c, 0, 18 * s); if (two) SongUi.Line(g, n.Artist, new RectangleF(0, 21 * s, w, 18 * s), 12 * s, false, Color.FromArgb(185, c), 0, 18 * s); }); }
-            var m = Mine; float w2 = (Like ? 160 : 194) * s; k = head + m.ToArgb() + " " + w2; if (k != bigKey || big == null) { bigKey = k; Leaf(ref big, w2, 56 * s, g => { SongUi.Line(g, n.Title, new RectangleF(0, 0, w2, 29 * s), 20 * s, true, m, 0, 24 * s); SongUi.Line(g, n.Artist, new RectangleF(0, 30 * s, w2, 22 * s), 14 * s, false, Color.FromArgb(205, m), 0, 24 * s); }); }
+            var m = Mine; float w2 = (Like ? 160 : 194) * s; k = head + m.ToArgb() + " " + w2 + " " + slide.Off; if (k != bigKey || big == null) { bigKey = k; Leaf(ref big, w2, 56 * s, g => { lap = SongUi.Lap(SongUi.Line(g, n.Title, new RectangleF(0, 0, w2, 29 * s), 20 * s, true, m, slide.Off, 24 * s), w2, 20 * s); SongUi.Line(g, n.Artist, new RectangleF(0, 30 * s, w2, 22 * s), 14 * s, false, Color.FromArgb(205, m), 0, 24 * s); }); }
         }
         static void Leaf(ref Bitmap b, float w, float h, Action<Graphics> draw) { if (b != null) b.Dispose(); b = new Bitmap(Math.Max(1, (int)Math.Ceiling(w)), (int)Math.Ceiling(h), PixelFormat.Format32bppPArgb); using (var g = Graphics.FromImage(b)) { g.SmoothingMode = SmoothingMode.AntiAlias; g.TextRenderingHint = TextRenderingHint.AntiAlias; g.PixelOffsetMode = PixelOffsetMode.HighQuality; draw(g); } }
         static void Put(Graphics g, Bitmap b, float x, float y, float k, float a) { g.InterpolationMode = InterpolationMode.HighQualityBilinear; float w = b.Width * k, h = b.Height * k; using (var ia = new ImageAttributes()) { ia.SetColorMatrix(new ColorMatrix { Matrix33 = Math.Min(1, a) }); g.DrawImage(b, new[] { new PointF(x, y), new PointF(x + w, y), new PointF(x, y + h) }, new RectangleF(0, 0, b.Width, b.Height), GraphicsUnit.Pixel, ia); } }

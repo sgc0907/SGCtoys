@@ -22,7 +22,7 @@ namespace SGCtoys
                 .Add(Row("소리 막대", "재생 중에 소리에 맞춰 움직이는 막대 15개를 위젯 옆에 보여 줘요. 켜면 CPU를 조금 써요.", BoundToggle(() => Settings.Current.SongBars, v => Settings.Current.SongBars = v))).Add(Divider())
                 .Add(Row("소리 막대를 가운데에서 위아래로", "끄면 바닥에서 위로 올라와요.", BoundToggle(() => Settings.Current.SongBarsCentered, v => Settings.Current.SongBarsCentered = v))).Add(Divider())
                 .Add(Row("위젯에 재생 막대", "곡이 어디까지 나왔는지 제목 아래에 가는 줄로 보여 줘요.", BoundToggle(() => Settings.Current.SongWidgetProgress, v => Settings.Current.SongWidgetProgress = v))).Add(Divider())
-                .Add(Row("긴 제목 흐르기", "제목이 잘리면 곡이 바뀔 때나 마우스를 올렸을 때 한 번 흘려서 끝까지 보여 줘요.", BoundToggle(() => Settings.Current.SongWidgetScroll, v => Settings.Current.SongWidgetScroll = v))).Add(Divider())
+                .Add(Row("긴 제목 흐르기", "제목이 잘리면 곡이 바뀔 때 한 바퀴 흘려서 끝까지 보여 줘요. 마우스를 올려 두거나 창이 커져 있으면 계속 돌아요.", BoundToggle(() => Settings.Current.SongWidgetScroll, v => Settings.Current.SongWidgetScroll = v))).Add(Divider())
                 .Add(Row("멈추면 위젯 숨기기", "일시정지하고 10초가 지나면 숨기고, 다시 재생하면 나와요.", BoundToggle(() => Settings.Current.SongHidePaused, v => Settings.Current.SongHidePaused = v))));
             page.Controls.Add(Section("곡 창 추가 기능"));
             page.Controls.Add(new Card()
