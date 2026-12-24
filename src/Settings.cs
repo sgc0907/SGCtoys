@@ -45,6 +45,10 @@ namespace SGCtoys
         [DataMember] public bool LockKeyCaps, LockKeyNum, LockKeyScroll, LockKeyInsert, LockKeyHangul;
         [DataMember] public bool CatMeterEnabled;      // CatMeter: 트레이 고양이 + CPU·RAM·GPU
         [DataMember] public bool TalkEnabled;          // TalkDeck: 카카오톡 광고 가리기
+        [DataMember] public bool NoticeSpotEnabled;    // NoticeSpot: 알림을 오른쪽 위로
+        [DataMember] public bool SnapGlideEnabled;     // SnapGlide: 창 자석 붙기와 미끄러짐
+        [DataMember] public bool DockEnabled;          // DockBar: Mac 스타일 독
+        [DataMember] public List<string> DockPins;     // 비어 있으면(null) Windows 작업 표시줄에 고정한 앱
         [DataMember] public bool SyncEnabled;          // SyncDeck: Syncthing 켜기 + 트레이 상태
         [DataMember] public string SyncHome;           // 비우면 SyncTrayzor가 쓰던 자리
         [DataMember] public bool CatMeterPlaced;       // 처음 한 번 작업 표시줄에 꺼내 놓았는지

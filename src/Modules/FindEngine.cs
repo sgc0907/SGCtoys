@@ -155,7 +155,7 @@ namespace SGCtoys
                 Bitmap b = null; try { b = Shell(x.Key == "<dir>" ? Environment.GetFolderPath(Environment.SpecialFolder.Windows) + "\\System32" : x.Value, px); } catch (Exception) { } lock (todo) got[x.Key] = b; var r = Ready; if (r != null) r();
             }
         }
-        static Bitmap Shell(string path, int px)
+        internal static Bitmap Shell(string path, int px)
         {
             var id = new Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b"); IFactory f; if (SHCreateItemFromParsingName(path, IntPtr.Zero, ref id, out f) != 0) return null; IntPtr h; int hr = f.GetImage(new SZ { x = px, y = px }, 4 /*아이콘만*/, out h); Marshal.ReleaseComObject(f); if (hr != 0) return null;
             try { var d = new DIB(); if (GetObject(h, Marshal.SizeOf(d), ref d) == 0 || d.bits == IntPtr.Zero || d.bpp != 32) using (var s = Image.FromHbitmap(h)) return new Bitmap(s); int w = d.w, n = Math.Abs(d.h); var row = new byte[w * 4]; bool up = d.bh > 0, raw = false; for (int y = 0; y < n && !raw; y++) { Marshal.Copy(d.bits + y * d.stride, row, 0, row.Length); for (int x = 0; x < row.Length; x += 4) if (row[x] > row[x + 3] || row[x + 1] > row[x + 3] || row[x + 2] > row[x + 3]) { raw = true; break; } } var pf = raw ? PixelFormat.Format32bppArgb : PixelFormat.Format32bppPArgb; var b = new Bitmap(w, n, pf); var l = b.LockBits(new Rectangle(0, 0, w, n), ImageLockMode.WriteOnly, pf); // 알파를 미리 곱하지 않은 아이콘도 있다

@@ -41,6 +41,8 @@ namespace SGCtoys
             int wi = Array.IndexOf(args, "--view");
             if (wi >= 0) { Environment.ExitCode = ViewShell.Run(wi + 1 < args.Length ? args[wi + 1] : null); return; }
             // 설치 파일이 부르는 등록, Windows 설정의 "제거"
+            int di = Array.IndexOf(args, "--dock-guard");
+            if (di >= 0 && di + 1 < args.Length) { NativeBar.Guard(int.Parse(args[di + 1])); return; }
             int ii = Array.IndexOf(args, "--install");
             if (ii >= 0) { Environment.ExitCode = Bundle.Install(ii + 1 >= args.Length || args[ii + 1] != "0", ii + 2 < args.Length ? args[ii + 2] : null); return; }
             if (Array.IndexOf(args, "--uninstall") >= 0) { Environment.ExitCode = Bundle.Uninstall(Array.IndexOf(args, "/quiet") >= 0); return; }
@@ -114,7 +116,7 @@ namespace SGCtoys
         public readonly LockKeysModule LockKeys;
         public readonly CatMeterModule CatMeter = new CatMeterModule();
         public SyncModule Sync { get; private set; }
-        public readonly TalkModule Talk = new TalkModule();
+        public readonly TalkModule Talk = new TalkModule(); public readonly NoticeSpotModule Notice = new NoticeSpotModule(); public readonly SnapGlideModule Glide = new SnapGlideModule(); public readonly DockModule Dock = new DockModule();
         // 시작 단계 시간 기록 (%APPDATA%\SGCtoys\startup.log) — 부팅 직후 늦게 뜨는지 확인용
         public static readonly System.Diagnostics.Stopwatch Since = System.Diagnostics.Stopwatch.StartNew();
         public static void StartLog(string what)
@@ -247,7 +249,7 @@ namespace SGCtoys
             OtpHotkey.Reload(s.OtpHotkey);
             OtpHotkey.SetEnabled(true);
             Lingo.SetEnabled(s.LingoEnabled);
-            CatMeter.SetEnabled(s.CatMeterEnabled); Sync.SetEnabled(s.SyncEnabled); Talk.SetEnabled(s.TalkEnabled);
+            CatMeter.SetEnabled(s.CatMeterEnabled); Sync.SetEnabled(s.SyncEnabled); Talk.SetEnabled(s.TalkEnabled); Notice.SetEnabled(s.NoticeSpotEnabled); Glide.SetEnabled(s.SnapGlideEnabled); Dock.SetEnabled(s.DockEnabled); Dock.Recheck();
             Song.SetEnabled(s.SongEnabled);
             LockKeys.SetEnabled(s.LockKeysEnabled);
             Record.Reload(s.RecordHotkey);
@@ -339,7 +341,7 @@ namespace SGCtoys
             OtpTray.Hide();
             LingoEngine.Stop();
             Record.Shutdown();
-            CatMeter.SetEnabled(false); Sync.Shutdown(); Talk.SetEnabled(false);
+            CatMeter.SetEnabled(false); Sync.Shutdown(); Talk.SetEnabled(false); Notice.SetEnabled(false); Glide.SetEnabled(false); Dock.SetEnabled(false);
             Song.SetEnabled(false);
             SystemEvents.SessionSwitch -= OnSessionSwitch;
             SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;

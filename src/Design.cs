@@ -162,7 +162,7 @@ namespace SGCtoys
     // 닫힌 창의 마지막 모습. 창은 바로 닫히고(다음 조작을 막지 않게) 이 그림만 잠깐 작아지며 사라진다. 클릭은 뒤로 지나간다
     class Ghost : Form
     {
-        static Ghost last; readonly Bitmap src; readonly Point at; readonly PointF pin; readonly float drop; readonly Sheet sheet = new Sheet(); readonly Spring x = new Spring(); readonly Motion move;
+        [ThreadStatic] static Ghost last; readonly Bitmap src; readonly Point at; readonly PointF pin; readonly float drop; readonly Sheet sheet = new Sheet(); readonly Spring x = new Spring(); readonly Motion move;
         Ghost(Bitmap b, Point at, PointF pin, float drop) { src = b; this.at = at; this.pin = pin; this.drop = drop; FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual; Bounds = new Rectangle(at, b.Size); x.Set(1); move = new Motion(this, dt => { x.Step(dt, .17f, .02f); if (x.Still) { Close(); return false; } Draw(); return true; }); }
         protected override CreateParams CreateParams { get { var c = base.CreateParams; c.ExStyle |= 0x080800A8; return c; } } protected override bool ShowWithoutActivation { get { return true; } }
         void Draw() { sheet.Push(Handle, new Point(at.X, at.Y + (int)Math.Round(drop * (1 - x.X))), src, drop != 0 ? 1 : .96f + .04f * x.X, pin, x.X); }
@@ -176,7 +176,7 @@ namespace SGCtoys
             Kill(); f.FormClosing += delegate { if (!f.Visible || f.Opacity < .2 || f.Width < 1) return; var b = new Bitmap(f.Width, f.Height, PixelFormat.Format32bppPArgb); using (var t = new Bitmap(f.Width, f.Height)) { f.DrawToBitmap(t, new Rectangle(Point.Empty, f.Size)); using (var g = Graphics.FromImage(b)) using (var p = Ui.RoundRect(new RectangleF(0, 0, f.Width, f.Height), 8 * f.Width / 360f > 12 ? 12 : 8)) using (var br = new TextureBrush(t)) { g.SmoothingMode = SmoothingMode.AntiAlias; g.FillPath(br, p); } } Fade(b, f.Location, PointF.Empty, from * .6f); };
             if (Motion.Calm) return; f.Opacity = 0; EventHandler go = null; go = delegate { if (!f.Visible) return; f.VisibleChanged -= go; Come(f, from); }; f.VisibleChanged += go;
         }
-        static void Come(Form f, float from)
+        internal static void Come(Form f, float from)
         {
             var v = new Spring { T = 1 }; int off = (int)Math.Round(from), y = f.Top + off; f.Top = y;
             new Motion(f, dt => { v.Step(dt, .30f, .004f); int n = (int)Math.Round(from * (1 - v.X)); if (n != off) { if (f.Top == y) f.Top = y = y - off + n; else y = f.Top; off = n; } f.Opacity = v.Still ? 1 : Math.Min(1, v.X * 1.5f); return !v.Still; }).Go(); // 도중에 다른 까닭으로 자리가 바뀌면 그 자리를 따른다

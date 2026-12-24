@@ -340,6 +340,9 @@ namespace SGCtoys
             page.Controls.Add(Group(
                 ModuleRow("\uE90E", "TaskbarTweaks 휠 음량", "작업 표시줄 위에서 휠을 굴려 음량 조절", () => Settings.Current.TaskbarWheelVolume, v => Settings.Current.TaskbarWheelVolume = v),
                 ModuleRow("\uE8BB", "TaskbarTweaks 가운데 클릭", "실행 중인 앱 버튼을 가운데 클릭하면 창 닫기", () => Settings.Current.TaskbarMiddleClose, v => Settings.Current.TaskbarMiddleClose = v),
+                ModuleRow("\uE75B", "DockBar", "작업 표시줄 대신 Mac 스타일 독과 시계 쓰기", () => Settings.Current.DockEnabled, v => Settings.Current.DockEnabled = v),
+                ModuleRow("\uE7C4", "SnapGlide", "창을 놓으면 가까운 가장자리에 붙고, 던지면 미끄러져요 (Alt를 누르면 그대로)", () => Settings.Current.SnapGlideEnabled, v => Settings.Current.SnapGlideEnabled = v),
+                ModuleRow("\uEA8F", "NoticeSpot", "Windows 알림을 화면 오른쪽 위에 띄우기", () => Settings.Current.NoticeSpotEnabled, v => Settings.Current.NoticeSpotEnabled = v),
                 ModuleRow("\uE9D9", "CatMeter", "CPU를 많이 쓸수록 빨리 달리는 트레이 고양이", () => Settings.Current.CatMeterEnabled, v => Settings.Current.CatMeterEnabled = v),
                 ModuleRow("\uE706", "Brightness", "트레이에서 모니터별 밝기 조절과 모두 끄기", () => Settings.Current.BrightnessEnabled, v => Settings.Current.BrightnessEnabled = v),
                 ModuleRow("\uE781", "Lighting", "모니터를 모두 끌 때 본체 조명도 끄고, 입력이 있으면 되돌리기", () => Settings.Current.LightingWithMonitorOff, v => Settings.Current.LightingWithMonitorOff = v)));

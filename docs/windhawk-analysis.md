@@ -1,5 +1,20 @@
 # Windhawk 모드 분석: SGCtoys로 옮길 수 있을까
 
+
+## 2026-12-24 저녁: 대체한 것
+
+모드를 그대로 옮기지 않고 같은 일을 하는 기능을 SGCtoys에 새로 만들었어요. 아래 표가 예전 판단보다 우선해요.
+
+| Windhawk 모드 | SGCtoys |
+|---|---|
+| taskbar-clock-customization, taskbar-dock-animation, taskbar-icon-size, taskbar-notification-icon-spacing, taskbar-start-button-position, taskbar-tray-system-icon-tweaks, windows-11-taskbar-styler | DockBar. 원래 작업 표시줄을 숨기고 독과 시계를 띄움 |
+| notifications-placement | NoticeSpot |
+| slick-window-arrangement | SnapGlide. 두 가지를 함께 켜지 않음 |
+| explorer-details-better-file-sizes | 대체 못 함. 탐색기 안의 열을 바꾸는 일 |
+| windows-11-notification-center-styler | 대체 못 함. 알림 센터 안의 모양을 바꾸는 일 |
+
+DockBar에 아직 없는 것: 작업 표시줄 단추의 진행률과 숫자 배지, 두 번째 모니터의 독.
+
 ## 다시 확인 (2026-12-24): 완전 대체가 될까
 
 처음 있던 14개 가운데 볼륨 휠과 가운데 클릭 닫기는 이미 SGCtoys로 옮겼고, 지금 켜진 모드는 11개다.
