@@ -28,6 +28,7 @@ namespace SGCtoys
             var t = new Thread(() => { Application.ThreadException += (x, e) => SgcApp.StartLog("song ui error " + e.Exception); /* 스레드마다 따로 달아야 오류 창이 뜨지 않는다 */ try { using (var u = new SongUi()) { ui = u; if (Enabled) Application.Run(u.Context); } } catch (Exception e) { SgcApp.StartLog("song ui: " + e); } }) { IsBackground = true, Name = "SongDeck ui" };
             t.SetApartmentState(ApartmentState.STA); t.Start();
         }
+        public void Mouse(int what) { var u = ui; if (u != null) u.Post(() => u.Remote(what)); } // SongMouse가 부른다
         // 보기만 하고 삼키지 않는다
         public bool OnKey(int vk, bool up, bool excluded)
         {
@@ -52,7 +53,7 @@ namespace SGCtoys
         }
         public void Post(Action a) { try { inv.BeginInvoke(a); } catch (InvalidOperationException) { } }
         public void Quit() { Context.ExitThread(); }
-        public void Dispose() { DockModule.SongInked = null; DockModule.SongWindows = new IntPtr[0]; if (SgcApp.Instance != null && SgcApp.Instance.Dock != null) Sink(SgcApp.Instance.Dock); Reader.Stop(); check.Dispose(); if (widget != null) widget.Dispose(); if (bars != null) bars.Dispose(); flyout.Dispose(); bloom.Dispose(); inv.Dispose(); }
+        public void Dispose() { DockModule.SongInked = null; SongMouse.Corner = Rectangle.Empty; DockModule.SongWindows = new IntPtr[0]; if (SgcApp.Instance != null && SgcApp.Instance.Dock != null) Sink(SgcApp.Instance.Dock); Reader.Stop(); check.Dispose(); if (widget != null) widget.Dispose(); if (bars != null) bars.Dispose(); flyout.Dispose(); bloom.Dispose(); inv.Dispose(); }
 
         void Update(Song s)
         {
@@ -64,6 +65,12 @@ namespace SGCtoys
             if (s.App != badgeApp) { badgeApp = s.App; Badge = null; string app = s.App; ThreadPool.QueueUserWorkItem(delegate { var b = FindIcon(app); Post(() => { if (badgeApp == app) { Badge = b; Redraw(); } }); }); }
             if (changedSong && bloom.On) { bloom.Fresh(); bloom.Next(); } else if (changedSong && !first && s.Playing && Settings.Current.SongOnChange && !flyout.Up && Free()) OpenBig(2600);
             first = false; if (widget == null || bars == null || !s.Playing) Relayout(); if (changedSong && widget != null) widget.StartScroll(1500); Redraw();
+        }
+        // 마우스만으로 조작: 0 이전, 1 재생·멈춤, 2 다음, 3 크게 보기. 눌린 버튼이 잠깐 눌려 보여서 바로 알아챌 수 있다
+        public void Remote(int what)
+        {
+            if (what == 3) { ToggleFlyout(); return; } var n = Now; if (n == null || (what == 0 && !n.CanPrev) || (what == 2 && !n.CanNext)) return; if (bloom.On) bloom.Flash(what); else if (widget != null) widget.Flash(what);
+            if (what == 0) Reader.Prev(); else if (what == 1) Reader.PlayPause(); else Reader.Next();
         }
         void Redraw() { if (widget != null) widget.Render(); flyout.Fresh(); bloom.Fresh(); }
         // 독 옆에 곡 정보가 있으면 그 판이 커지고, 없으면 화면 위쪽에 창을 띄운다
@@ -104,7 +111,7 @@ namespace SGCtoys
             if (free) // DockBar를 쓸 때: 독 왼쪽 빈자리에 같은 유리판을 깔고 그 위에
             {
                 var room = dock.SongArea(); int bw = c.SongBars ? SongBars.WidthAt(S) : 0, bg = bw > 0 && c.SongWidget ? (int)(8 * S) : 0, h = (int)(48 * S), pad = (int)(Math.Max(6, Math.Min(16, c.DockPad)) * S), w = Math.Min(c.SongWidget ? (int)(316 * S) : 0, room.Width - 2 * pad - bg - bw); show = (Now != null || bloom.On) && (want || wantBars) && !room.IsEmpty && w >= (c.SongWidget ? (int)(160 * S) : 0);
-                if (show) { at = new Rectangle(room.X + pad, room.Y + (room.Height - h) / 2, w, h); ab = new Rectangle(want ? at.Right + bg : at.X, at.Y, bw, h); } pane = show ? new Rectangle(room.X, room.Y, 2 * pad + (want ? w : 0) + (wantBars ? bw : 0) + (want && wantBars ? bg : 0), room.Height) : Rectangle.Empty; if (show) Rise(dock, pane); else Sink(dock);
+                if (show) { at = new Rectangle(room.X + pad, room.Y + (room.Height - h) / 2, w, h); ab = new Rectangle(want ? at.Right + bg : at.X, at.Y, bw, h); } SongMouse.Corner = Rectangle.Empty; pane = show ? new Rectangle(room.X, room.Y, 2 * pad + (want ? w : 0) + (wantBars ? bw : 0) + (want && wantBars ? bg : 0), room.Height) : Rectangle.Empty; if (show) { var sc = Screen.PrimaryScreen.Bounds; SongMouse.Corner = Rectangle.FromLTRB(sc.Left, pane.Top, pane.Right, sc.Bottom); SongMouse.Plate = pane; Rise(dock, pane); } else Sink(dock);
             }
             else if (Off() && show && GetWindowRect(tb, out r))
             {
@@ -121,7 +128,7 @@ namespace SGCtoys
             if (show && wantBars) { if (bars == null) bars = new SongBars(this, tb, ab); bars.Buddy = widget == null ? IntPtr.Zero : widget.Handle; bars.Put(ab); }
             if (TaskbarChild.Veil != null) TaskbarChild.Veil(); var sw = new System.Collections.Generic.List<IntPtr>(); if (free) sw.Add(bloom.Handle); if (free && widget != null) sw.Add(widget.Handle); if (free && bars != null) sw.Add(bars.Handle); var had = DockModule.SongWindows; bool other = had.Length != sw.Count; for (int i = 0; !other && i < had.Length; i++) other = had[i] != sw[i]; if (other) { DockModule.SongWindows = sw.ToArray(); if (free) dock.SongSeen(); }
         }
-        bool Off() { if (up) { bloom.Drop(); later = 0; up = settled = false; turn++; TaskbarChild.Veil = null; } return true; } // 독이 꺼지면 원래 작업 표시줄 안으로
+        bool Off() { SongMouse.Corner = Rectangle.Empty; if (up) { bloom.Drop(); later = 0; up = settled = false; turn++; TaskbarChild.Veil = null; } return true; } // 독이 꺼지면 원래 작업 표시줄 안으로
         // 시작 버튼과 맨 왼쪽 앱 버튼의 자리 (창 크기로는 실제 버튼 위치를 알 수 없다)
         static void FindButtons(IntPtr tb, out Rectangle start, out Rectangle app)
         {
@@ -196,7 +203,7 @@ namespace SGCtoys
             roll.Tick += delegate { Roll(); }; for (int i = 0; i < 4; i++) { glow[i] = new Spring(); push[i] = new Spring(); } beat.Tick += delegate { Beat(); };
             Render(); Stir();
         }
-        public override void Dispose() { roll.Dispose(); beat.Dispose(); if (still != null) still.Dispose(); disc.Dispose(); base.Dispose(); }
+        public override void Dispose() { if (flash != null) flash.Dispose(); roll.Dispose(); beat.Dispose(); if (still != null) still.Dispose(); disc.Dispose(); base.Dispose(); }
         // 긴 제목 흐르기: 끝까지 갔다가 잠깐 쉬고 처음으로 (곡이 바뀌거나 마우스를 올렸을 때 한 번)
         readonly System.Windows.Forms.Timer roll = new System.Windows.Forms.Timer { Interval = 33 }; float off, over; DateTime rollAt, endAt;
         public void StartScroll(int delay) { off = 0; endAt = DateTime.MaxValue; if (!Settings.Current.SongWidgetScroll || !Alive) { roll.Stop(); return; } rollAt = DateTime.UtcNow.AddMilliseconds(delay); roll.Start(); }
@@ -284,7 +291,8 @@ namespace SGCtoys
                 Blit(bmp);
             }
         }
-        int Hit(IntPtr l) { int x = (short)(l.ToInt64() & 0xFFFF), y = (short)((l.ToInt64() >> 16) & 0xFFFF); for (int i = 0; i < 3; i++) if (Btn(i).Contains(x, y)) return i + 1; return x >= 0 && y >= 0 && x < at.Width && y < at.Height ? 0 : -1; }
+        int Hit(IntPtr l) { int x = (short)(l.ToInt64() & 0xFFFF), y = (short)((l.ToInt64() >> 16) & 0xFFFF); for (int i = 0; i < 3; i++) if (Btn(i).Contains(x, y)) return i + 1; if (Bare && Settings.Current.SongMouse && y >= 0 && y < at.Height && x >= 0 && x < Math.Min(at.Height, 48 * u.S)) return 4; return x >= 0 && y >= 0 && x < at.Width && y < at.Height ? 0 : -1; }
+        System.Windows.Forms.Timer flash; public void Flash(int i) { if (flash == null) { flash = new System.Windows.Forms.Timer { Interval = 160 }; flash.Tick += delegate { flash.Stop(); down = -1; hot = -1; Render(); }; } hot = down = i + 1; Render(); flash.Stop(); flash.Start(); }
         void Hot(int h) { if (h != hot) { hot = h; Render(); } }
         protected override void WndProc(ref Message m)
         {
@@ -296,7 +304,7 @@ namespace SGCtoys
                 case 0x201: down = Hit(m.LParam); Render(); return;
                 case 0x202:
                     int d = down; down = -1; Render(); if (d < 0 || d != Hit(m.LParam)) return;
-                    if (d == 0) u.ToggleFlyout(); else if (d == 1) u.Reader.Prev(); else if (d == 2) u.Reader.PlayPause(); else u.Reader.Next(); return;
+                    if (d == 0) u.ToggleFlyout(); else if (d == 1) u.Reader.Prev(); else if (d == 3) u.Reader.Next(); else if (d == 4) u.Remote(1); else u.Reader.PlayPause(); return;
                 case 0x205: return; // 오른쪽 클릭: 작업 표시줄 메뉴가 뜨지 않게
             }
             base.WndProc(ref m);

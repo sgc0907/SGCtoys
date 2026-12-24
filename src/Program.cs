@@ -245,7 +245,7 @@ namespace SGCtoys
             Mixer.SetEnabled(s.MixerEnabled);
             if (s.MixerEnabled) Mixer.UpdateIcon(true);
             Brightness.SetEnabled(s.BrightnessEnabled);
-            Taskbar.SetEnabled(s.TaskbarWheelVolume || s.TaskbarMiddleClose);
+            Taskbar.SetEnabled(s.TaskbarWheelVolume || s.TaskbarMiddleClose || (s.SongEnabled && s.SongMouse));
             OtpTray.Refresh();
             OtpTray.WatchEnteExports();
             OtpHotkey.Reload(s.OtpHotkey);

@@ -72,6 +72,7 @@ namespace SGCtoys
                 int msg = wParam.ToInt32();
                 if (m.dwExtraInfo != Out.Marker)
                 {
+                    if ((msg == WM_MOUSEWHEEL || msg == WM_MBUTTONDOWN || msg == WM_MBUTTONUP || msg == 0x201 || msg == 0x202) && SongMouse.Take(msg, m.pt.X, m.pt.Y, (short)(m.mouseData >> 16), m.time, () => GetAncestor(WindowFromPoint(m.pt), 2))) return (IntPtr)1;
                     if (msg == WM_MOUSEWHEEL && Settings.Current.TaskbarWheelVolume && OverTaskbar(m.pt))
                     {
                         // 고해상도 휠은 120보다 작게 여러 번 오므로 모아서 한 칸씩

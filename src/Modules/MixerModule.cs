@@ -196,7 +196,7 @@ namespace SGCtoys
                 r.Bounds = new RectangleF(0, y, Wd * s, h);
                 r.IconRect = new RectangleF(Pad * s, y + h - 30 * s, 24 * s, 24 * s);
                 r.NameRect = new RectangleF(Pad * s, y + (r.App == null ? 12 : 8) * s, (Wd - Pad * 2) * s, 20 * s);
-                r.Track = new RectangleF(52 * s, y + h - 19 * s, (Wd - 52 - 56) * s, 4 * s);
+                r.Track = new RectangleF(52 * s, y + h - 20 * s, (Wd - 52 - 56) * s, 6 * s);
                 y += h;
             }
             int w = (int)(Wd * s), hgt = (int)(y + BottomPad * s);
@@ -328,12 +328,13 @@ namespace SGCtoys
                 float peak = r.App != null ? SafePeak(r.App) : MaxPeak();
                 r.ShownPeak = Math.Max(peak, r.ShownPeak * 0.85f);
                 float shownVol = muted ? 0 : vol;
-                if (r.ShownPeak > 0.01f && shownVol > 0)
-                    using (var b = new SolidBrush(Color.FromArgb(110, theme.Fill)))
-                        Ui.FillPill(g, b, new RectangleF(t.X, t.Y, Math.Max(t.Height, t.Width * shownVol * r.ShownPeak), t.Height));
+                // 정해 둔 음량까지는 옅게, 그 안에서 지금 나는 소리만큼 진하게. 손잡이까지 차면 가장 큰 소리다
                 if (shownVol > 0)
-                    using (var b = new SolidBrush(muted ? sub : theme.Fill))
+                    using (var b = new SolidBrush(Blend(theme.Fill, theme.Background, .55f)))
                         Ui.FillPill(g, b, new RectangleF(t.X, t.Y, Math.Max(t.Height, t.Width * vol), t.Height));
+                if (r.ShownPeak > 0.01f && shownVol > 0)
+                    using (var b = new SolidBrush(theme.Fill))
+                        Ui.FillPill(g, b, new RectangleF(t.X, t.Y, Math.Max(t.Height, t.Width * shownVol * Math.Min(1, r.ShownPeak)), t.Height));
                 float cx = t.X + t.Width * vol, cy = t.Y + t.Height / 2;
                 float ro = 10 * s, ri = (r == dragging ? 7 : r == hover ? 6 : 5) * s;
                 using (var b = new SolidBrush(Blend(theme.Text, theme.Background, 0.85f))) g.FillEllipse(b, cx - ro, cy - ro, ro * 2, ro * 2);
@@ -351,7 +352,7 @@ namespace SGCtoys
         }
 
         static float SafePeak(AppAudio a) { try { return a.Peak; } catch { return 0; } }
-        float MaxPeak() { float m = 0; foreach (var r in rows) if (r.App != null) m = Math.Max(m, SafePeak(r.App)); return m; }
+        float MaxPeak() { float m = 0; foreach (var r in rows) if (r.App != null && !GetMute(r)) m = Math.Max(m, SafePeak(r.App) * GetVol(r)); return m; }
 
         string RoutedName(AppAudio a)
         {

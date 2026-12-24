@@ -30,6 +30,7 @@ namespace SGCtoys
         [DataMember] public bool SongEnabled;          // SongDeck: 재생 중인 곡
         [DataMember] public bool SongWidget;           //  작업 표시줄 위젯
         [DataMember] public bool SongOnChange;         //  곡이 바뀌면 창 띄우기
+        [DataMember] public bool SongMouse;            //  독 옆 곡 정보에서 휠 = 곡 넘기기, 휠 버튼 = 재생·멈춤
         [DataMember] public bool SongOnVolume;         //  볼륨 키에도 띄우기
         // 아래는 기본 꺼짐 (FluentFlyout에서도 꺼 두고 쓰던 기능)
         [DataMember] public bool SongBars, SongBarsCentered;       // 소리 막대, 가운데에서 위아래로
@@ -123,7 +124,7 @@ namespace SGCtoys
             PlayEnabled = true; PlayStep = 1;
             LingoEnabled = true;
             CatMeterEnabled = true;
-            SongEnabled = SongWidget = SongOnChange = SongOnVolume = true;
+            SongEnabled = SongWidget = SongOnChange = SongOnVolume = SongMouse = true;
             SongFilterApps = "";
             LockKeyCaps = LockKeyNum = LockKeyScroll = LockKeyInsert = LockKeyHangul = true; // LockKeysEnabled는 꺼짐
             RecordEnabled = true;

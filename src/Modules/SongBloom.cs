@@ -149,7 +149,9 @@ namespace SGCtoys
         static void Leaf(ref Bitmap b, float w, float h, Action<Graphics> draw) { if (b != null) b.Dispose(); b = new Bitmap(Math.Max(1, (int)Math.Ceiling(w)), (int)Math.Ceiling(h), PixelFormat.Format32bppPArgb); using (var g = Graphics.FromImage(b)) { g.SmoothingMode = SmoothingMode.AntiAlias; g.TextRenderingHint = TextRenderingHint.AntiAlias; g.PixelOffsetMode = PixelOffsetMode.HighQuality; draw(g); } }
         static void Put(Graphics g, Bitmap b, float x, float y, float k, float a) { g.InterpolationMode = InterpolationMode.HighQualityBilinear; float w = b.Width * k, h = b.Height * k; using (var ia = new ImageAttributes()) { ia.SetColorMatrix(new ColorMatrix { Matrix33 = Math.Min(1, a) }); g.DrawImage(b, new[] { new PointF(x, y), new PointF(x + w, y), new PointF(x, y + h) }, new RectangleF(0, 0, b.Width, b.Height), GraphicsUnit.Pixel, ia); } }
 
-        int Hit(Point p) { if (n == null) return -1; for (int i = 0; i < (ky.X > .6f ? 5 : 3); i++) if (Btn(i).Contains(p)) return i; if (ky.X < .6f || !Bar1 || !n.CanSeek) return -1; var b = Bar; b.Inflate(4 * s, 9 * s); return b.Contains(p) ? 9 : -1; }
+        System.Windows.Forms.Timer flash; int lit; public void Flash(int i) { if (flash == null) { flash = new System.Windows.Forms.Timer { Interval = 130 }; flash.Tick += delegate { flash.Stop(); touch.Up(lit); }; } lit = i; touch.Down(i); flash.Stop(); flash.Start(); if (open && closeAt < DateTime.UtcNow.AddSeconds(1.5)) closeAt = DateTime.UtcNow.AddSeconds(1.5); }
+        bool OnDisc(Point p) { float px = Math.Min(face.Height, (int)(48 * s)), z = Mix(px - 2 * s, cd, ky.X), dx = p.X - (home.X - Left + Mix(face.X - home.X + px / 2f, 16 * s + cd / 2, kx.X)), dy = p.Y - (Base - Mix(foot, H / 2, ky.X)); return dx * dx + dy * dy <= z * z / 4; }
+        int Hit(Point p) { if (n == null) return -1; if (Settings.Current.SongMouse && OnDisc(p)) return 5; for (int i = 0; i < (ky.X > .6f ? 5 : 3); i++) if (Btn(i).Contains(p)) return i; if (ky.X < .6f || !Bar1 || !n.CanSeek) return -1; var b = Bar; b.Inflate(4 * s, 9 * s); return b.Contains(p) ? 9 : -1; }
         void SeekAt(int x) { var b = Bar; seekTo = Math.Max(0, Math.Min(1, (x - b.X) / b.Width)); }
         protected override void OnMouseMove(MouseEventArgs e) { bool inside = Now1().Contains(e.Location); if (!inside) wasIn = false; if (on && !open && !wasIn && inside && ky.X > .3f) Open(1500); if (seeking) SeekAt(e.X); int h = Hit(e.Location); touch.Move(h); if (h != hot || seeking) { hot = h; Redraw(); } }
         protected override void OnMouseLeave(EventArgs e) { hot = -1; wasIn = false; touch.Move(-1); Redraw(); }
@@ -158,8 +160,8 @@ namespace SGCtoys
         {
             if (n == null || e.Button != MouseButtons.Left) return; int d = press, h = Hit(e.Location); press = -1; if (seeking) { seeking = false; var t = TimeSpan.FromTicks((long)(n.Length.Ticks * (double)seekTo)); n.Position = t; n.At = DateTime.UtcNow; u.Reader.Seek(t); Redraw(); return; }
             if (d == -2 && h < 0 && Now1().Contains(e.Location)) { u.ToggleFlyout(); return; } if (!touch.Up(h) || h < 0 || h == 9 || !Can(h)) return; // 빈 곳을 누르면 들어간다
-            if (h == 0) u.Reader.Prev(); else if (h == 1) u.Reader.PlayPause(); else if (h == 2) u.Reader.Next(); else if (h == 3) u.Reader.SetShuffle(!n.Shuffle); else u.Reader.SetRepeat(n.Repeat == 0 ? 2 : n.Repeat == 2 ? 1 : 0);
+            if (h == 0) u.Reader.Prev(); else if (h == 1) u.Reader.PlayPause(); else if (h == 2) u.Reader.Next(); else if (h == 5) u.Remote(1); else if (h == 3) u.Reader.SetShuffle(!n.Shuffle); else u.Reader.SetRepeat(n.Repeat == 0 ? 2 : n.Repeat == 2 ? 1 : 0);
         }
-        protected override void Dispose(bool d) { if (d) { tick.Dispose(); spin.Dispose(); wait.Dispose(); if (live != null) live.End(); lo.Dispose(); hi.Dispose(); if (small != null) small.Dispose(); if (big != null) big.Dispose(); small = big = null; } base.Dispose(d); }
+        protected override void Dispose(bool d) { if (d) { if (flash != null) flash.Dispose(); tick.Dispose(); spin.Dispose(); wait.Dispose(); if (live != null) live.End(); lo.Dispose(); hi.Dispose(); if (small != null) small.Dispose(); if (big != null) big.Dispose(); small = big = null; } base.Dispose(d); }
     }
 }
