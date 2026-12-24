@@ -56,6 +56,11 @@ namespace SGCtoys
         // 보이는 크기 (EXIF 방향까지 반영)
         static System.Drawing.Size SizeOf(byte[] b)
         {
+            if (Kind(b) == "webp") // WebP 코덱이 없는 Windows도 있어서 머리글에서 바로 읽는다
+            {
+                string t = Tag(b, 12); if (t == "VP8X") return new System.Drawing.Size(1 + (b[24] | b[25] << 8 | b[26] << 16), 1 + (b[27] | b[28] << 8 | b[29] << 16));
+                if (t == "VP8L") { int v = BitConverter.ToInt32(b, 21); return new System.Drawing.Size(1 + (v & 0x3FFF), 1 + (v >> 14 & 0x3FFF)); } return new System.Drawing.Size(BitConverter.ToUInt16(b, 26) & 0x3FFF, BitConverter.ToUInt16(b, 28) & 0x3FFF);
+            }
             using (var m = new MemoryStream(b))
             {
                 var f = BitmapDecoder.Create(m, BitmapCreateOptions.PreservePixelFormat | BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.None).Frames[0];

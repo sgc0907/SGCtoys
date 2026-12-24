@@ -34,6 +34,13 @@ namespace SGCtoys
             try { s.CopyPixels(System.Windows.Int32Rect.Empty, d.Scan0, d.Stride * d.Height, d.Stride); } finally { b.UnlockBits(d); } return b;
         }
 
+        static BitmapDecoder Decode(byte[] b) { return BitmapDecoder.Create(new MemoryStream(b), BitmapCreateOptions.PreservePixelFormat | BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.None); }
+        static byte[] ViaFfmpeg(string path)
+        {
+            string ff = Recorder.Ffmpeg(); if (ff == null) return null; using (var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(ff, "-v quiet -nostdin -i \"" + path + "\" -frames:v 1 -c:v png -compression_level 1 -f image2pipe -") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true }))
+            { LingoEngine.Bind(p); var m = new MemoryStream(); p.StandardOutput.BaseStream.CopyTo(m); p.WaitForExit(); return p.ExitCode == 0 && m.Length > 0 ? m.ToArray() : null; }
+        }
+
         public static Pic Load(string path)
         {
             var p = new Pic { Path = path };
@@ -42,7 +49,8 @@ namespace SGCtoys
                 byte[] b; using (var f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) { if (f.Length > 1L << 30) throw new NotSupportedException(); b = new byte[f.Length]; int n = 0, r; while (n < b.Length && (r = f.Read(b, n, b.Length - n)) > 0) n += r; } // 파일을 잡고 있지 않는다
                 p.Size = b.Length; p.Stamp = File.GetLastWriteTimeUtc(path); string kind = ViewRotate.Kind(b); p.Format = kind == "" ? System.IO.Path.GetExtension(path).TrimStart('.').ToUpperInvariant() : kind == "jpg" ? "JPEG" : kind.ToUpperInvariant();
                 if (kind == "gif" && (p.Anim = ViewAnim.Gif(b)) != null) { p.W = p.Anim.Size.Width; p.H = p.Anim.Size.Height; p.Alpha = true; return p; }
-                var dec = BitmapDecoder.Create(new MemoryStream(b), BitmapCreateOptions.PreservePixelFormat | BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.None);
+                BitmapDecoder dec; try { dec = Decode(b); }
+                catch (Exception) { if (kind != "webp" && kind != "avif" && kind != "heic") throw; b = ViaFfmpeg(path); if (b == null) throw; kind = "png"; dec = Decode(b); } // 이 PC의 Windows에 그 형식의 코덱이 없을 때
                 if (kind == "webp" && dec.Frames.Count > 1) { p.Anim = ViewAnim.Webp(b, dec); p.W = p.Anim.Size.Width; p.H = p.Anim.Size.Height; p.Alpha = true; return p; }
                 var fr = dec.Frames[0]; if (kind == "") foreach (var x in dec.Frames) if (x.PixelWidth > fr.PixelWidth || (x.PixelWidth == fr.PixelWidth && x.Format.BitsPerPixel > fr.Format.BitsPerPixel)) fr = x; // ico는 가장 큰 것
                 BitmapSource s = fr; p.Alpha = HasAlpha(fr); var want = p.Alpha ? PixelFormats.Pbgra32 : PixelFormats.Bgr32; var icc = Profile(fr);

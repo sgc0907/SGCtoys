@@ -303,6 +303,11 @@ namespace SGCtoys
             startup.CheckedChanged += delegate { if (syncing) return; Startup.Set(startup.Checked); Save(); };
             syncers.Add(() => startup.SetSilently(Startup.IsEnabled()));
             page.Controls.Add(new Card().Add(Row("Windows 시작 시 실행", "로그인하면 트레이에서 조용히 시작해요.", startup)));
+            var save = new Button { Text = "내보내기…", AutoSize = true, FlatStyle = FlatStyle.System };
+            save.Click += delegate { using (var d = new SaveFileDialog { Filter = "SGCtoys 설정|*.json", FileName = "SGCtoys-settings.json" }) if (d.ShowDialog(this) == DialogResult.OK) try { Bundle.Export(d.FileName); } catch (Exception e) { MessageBox.Show(this, "내보내지 못했어요. " + e.Message, "SGCtoys"); } };
+            var load = new Button { Text = "가져오기…", AutoSize = true, FlatStyle = FlatStyle.System };
+            load.Click += delegate { using (var d = new OpenFileDialog { Filter = "SGCtoys 설정|*.json" }) if (d.ShowDialog(this) == DialogResult.OK) try { Bundle.Import(d.FileName); Settings.Save(); MessageBox.Show(this, "설정을 가져왔어요. 이 창을 닫았다 열면 바뀐 값이 보여요.", "SGCtoys"); } catch (Exception) { MessageBox.Show(this, "SGCtoys 설정 파일이 아니거나 깨졌어요. 지금 설정은 그대로예요.", "SGCtoys"); } };
+            page.Controls.Add(new Card().Add(Row("설정 내보내기", "다른 PC에서 설치 파일 옆에 두면 이 설정 그대로 시작해요. OTP는 들어가지 않아요.", save)).Add(Divider()).Add(Row("설정 가져오기", "지금 설정은 settings.json.bak으로 남겨 둬요.", load)));
 
             page.Controls.Add(Section("모듈"));
             page.Controls.Add(ModuleCard("\uE765", "KeyLayer", "CapsLock 레이어, Ctrl+Q 창 닫기, Alt+키 앱 전환",

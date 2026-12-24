@@ -39,6 +39,10 @@ namespace SGCtoys
             if (zi >= 0) { Environment.ExitCode = ZipShell.Run(zi + 1 < args.Length ? args[zi + 1] : "", zi + 2 < args.Length ? args[zi + 2] : null); return; }
             int wi = Array.IndexOf(args, "--view");
             if (wi >= 0) { Environment.ExitCode = ViewShell.Run(wi + 1 < args.Length ? args[wi + 1] : null); return; }
+            // 설치 파일이 부르는 등록, Windows 설정의 "제거"
+            int ii = Array.IndexOf(args, "--install");
+            if (ii >= 0) { Environment.ExitCode = Bundle.Install(ii + 1 >= args.Length || args[ii + 1] != "0", ii + 2 < args.Length ? args[ii + 2] : null); return; }
+            if (Array.IndexOf(args, "--uninstall") >= 0) { Environment.ExitCode = Bundle.Uninstall(Array.IndexOf(args, "/quiet") >= 0); return; }
             int pi = Array.IndexOf(args, "--play");
             if (pi >= 0) { Environment.ExitCode = PlayShell.Run(pi + 1 < args.Length ? args[pi + 1] : null); return; }
             bool fromStartup = Array.IndexOf(args, "--startup") >= 0;
