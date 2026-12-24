@@ -15,6 +15,17 @@ namespace SGCtoys
                 .Add(Row("볼륨 키를 누를 때도 창 띄우기", "재생 중일 때만 떠요. 재생·이전·다음 키를 누르면 항상 떠요.", BoundToggle(() => Settings.Current.SongOnVolume, v => Settings.Current.SongOnVolume = v))));
             page.Controls.Add(Section("마우스로 조작"));
             page.Controls.Add(new Card().Add(Row("독 옆 곡 정보에서 휠로 곡 넘기기", "휠을 아래로 굴리면 다음 곡, 위로 굴리면 이전 곡, 휠 버튼을 누르면 재생하거나 멈춰요. 화면 왼쪽 아래 구석에서도 돼요. CD를 눌러도 재생하거나 멈춰요. 재생 중인 곡이 없어 비어 있을 때 휠 버튼을 두 번 누르면 Spotify를 켜고 바로 재생해요.", BoundToggle(() => Settings.Current.SongMouse, v => Settings.Current.SongMouse = v))));
+            page.Controls.Add(Section("Spotify 좋아요"));
+            var tie = new PushButton { Text = "연결하기", AutoSize = true }; var tieRow = Row("Spotify와 연결", " ", tie); var tell = (Label)((TableLayoutPanel)tieRow).GetControlFromPosition(0, 0).Controls[1]; var watch = new Timer { Interval = 700 }; string wrong = null; bool work = false; tie.Disposed += delegate { watch.Dispose(); };
+            System.Action show = () =>
+            {
+                bool has = SpotifyLike.HasTool, live = SpotifyLike.Connected, added = has && SpotifyLike.Added;
+                string t = work ? "Spicetify로 적용하는 중이에요. 1분쯤 걸릴 수 있어요." : wrong != null ? "연결하지 못했어요. " + wrong : live ? "연결됐어요. Spotify 곡이 나올 때 하트 버튼이 보여요." : added ? "Spotify를 껐다 켜면 연결돼요. 그래도 안 되면 다시 연결해 보세요." : has ? "Spicetify로 작은 확장 하나를 Spotify에 넣어요. 음악은 끊기지 않고, Spotify를 다음에 켤 때부터 돼요." : "Spicetify가 설치된 PC에서만 쓸 수 있어요.";
+                if (tell.Text != t) tell.Text = t; string b = work ? "적용 중" : added ? (live ? "연결 끊기" : "다시 연결") : "연결하기"; if (tie.Text != b) tie.Text = b; if (tie.Enabled != (has && !work)) tie.Enabled = has && !work;
+            };
+            tie.Click += delegate { bool on = !(SpotifyLike.Added && SpotifyLike.Connected); work = true; wrong = null; show(); System.Threading.ThreadPool.QueueUserWorkItem(delegate { wrong = SpotifyLike.Add(on); work = false; }); };
+            watch.Tick += delegate { if (page.Visible) show(); }; show(); watch.Start();
+            page.Controls.Add(new Card().Add(Row("좋아요 버튼", "Spotify 곡에 하트 버튼을 보여 줘요. 누르면 좋아요 표시한 곡에 넣고, 다시 누르면 빼요.", BoundToggle(() => Settings.Current.SongLike, v => Settings.Current.SongLike = v))).Add(Divider()).Add(tieRow));
             page.Controls.Add(Section("위젯 추가 기능"));
             page.Controls.Add(new Card()
                 .Add(Row("소리 막대", "재생 중에 소리에 맞춰 움직이는 막대 15개를 위젯 옆에 보여 줘요. 켜면 CPU를 조금 써요.", BoundToggle(() => Settings.Current.SongBars, v => Settings.Current.SongBars = v))).Add(Divider())

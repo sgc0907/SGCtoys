@@ -40,6 +40,7 @@ namespace SGCtoys
             if (zi >= 0) { Environment.ExitCode = ZipShell.Run(zi + 1 < args.Length ? args[zi + 1] : "", zi + 2 < args.Length ? args[zi + 2] : null); return; }
             int wi = Array.IndexOf(args, "--view");
             if (wi >= 0) { Environment.ExitCode = ViewShell.Run(wi + 1 < args.Length ? args[wi + 1] : null); return; }
+            int si = Array.IndexOf(args, "--spotify-like"); if (si >= 0) { string e = SpotifyLike.Add(si + 1 >= args.Length || args[si + 1] != "remove"); Environment.ExitCode = e == null ? 0 : 1; return; } // Spicetify 확장 넣기·빼기
             // 설치 파일이 부르는 등록, Windows 설정의 "제거"
             int di = Array.IndexOf(args, "--dock-guard");
             if (di >= 0 && di + 1 < args.Length) { NativeBar.Guard(int.Parse(args[di + 1])); return; }

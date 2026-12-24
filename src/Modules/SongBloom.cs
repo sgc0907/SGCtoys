@@ -44,7 +44,7 @@ namespace SGCtoys
         readonly SongUi u; readonly Spring kx = new Spring(), ky = new Spring(), shift = new Spring(), swap = new Spring(); readonly Motion move; readonly SongDisc lo = new SongDisc(), hi = new SongDisc(); readonly Pressing touch;
         readonly System.Windows.Forms.Timer tick = new System.Windows.Forms.Timer { Interval = 200 }, spin = new System.Windows.Forms.Timer { Interval = 15 }, wait = new System.Windows.Forms.Timer { Interval = 150 }; readonly System.Diagnostics.Stopwatch clock = new System.Diagnostics.Stopwatch();
         LiveGlass live; bool on, open, waiting, plain, wasIn, seeking; DateTime closeAt; float seekTo; int hot = -1, press = -1; Song n; Bitmap small, big; string smallKey, bigKey;
-        Rectangle home, face; float W, H, cd, bx, tx; float[] cx = new float[3]; float foot; // 큰 판의 크기와 자리. 세로는 모두 판 아래 끝에서 잰다
+        Rectangle home, face; float W, H, cd, bx, tx; float[] cx = new float[3]; float hx; /*좋아요. 작은 판에 없으면 0*/ float foot; // 큰 판의 크기와 자리. 세로는 모두 판 아래 끝에서 잰다
 
         public SongBloom(SongUi u)
         {
@@ -62,7 +62,7 @@ namespace SGCtoys
             if (on) { if (home.X == pane.X && home.Bottom == pane.Bottom) { home = pane; face = w.At; Mini(w); } return true; }
             home = pane; face = w.At; Mini(w); bool less = Settings.Current.SongCompact; cd = (less ? 96 : 144) * s; bx = Math.Max(cx[1], cd + (32 + 97) * s); tx = bx - 97 * s; W = Math.Max(pane.Width, bx + (97 + 20) * s); H = Math.Max(cd + 32 * s, (less ? 92 : 144) * s + foot); return W <= room + 40 * s;
         }
-        void Mini(SongWidget w) { for (int i = 0; i < 3; i++) { var b = w.Btn(i); cx[i] = face.X - home.X + b.X + b.Width / 2; } foot = home.Bottom - face.Y - face.Height / 2f; }
+        void Mini(SongWidget w) { for (int i = 0; i < 3; i++) { var b = w.Btn(i); cx[i] = face.X - home.X + b.X + b.Width / 2; } var q = w.Btn(-1); hx = w.Like ? face.X - home.X + q.X + q.Width / 2 : 0; foot = home.Bottom - face.Y - face.Height / 2f; }
 
         public void Open(int ms)
         {
@@ -113,7 +113,9 @@ namespace SGCtoys
         }
         // 0 이전, 1 재생, 2 다음, 3 셔플, 4 반복, 9 재생 위치
         PointF At(int i) { float y = Base - foot, t = kx.X, x = i < 3 ? Mix(cx[i], bx + (i - 1) * 35 * s, t) : bx + (i == 3 ? -70 : 70) * s; return new PointF(home.X - Left + x, y); }
-        RectangleF Btn(int i) { var c = At(i); float q = (i == 1 ? 36 : 32) * s; return new RectangleF(c.X - q / 2, c.Y - q / 2, q, q); }
+        // 좋아요(6)는 작은 판의 버튼 줄에서 큰 판의 제목 옆으로 옮겨 간다
+        bool Like { get { return u.CanLike; } }
+        RectangleF Btn(int i) { var c = i == 6 ? new PointF(home.X - Left + Mix(hx > 0 ? hx : tx + 182 * s, tx + 182 * s, kx.X), Base - Mix(hx > 0 ? foot : H - 31 * s, H - 31 * s, ky.X)) : At(i); float q = (i == 1 ? 36 : 32) * s; return new RectangleF(c.X - q / 2, c.Y - q / 2, q, q); }
         bool Bar1 { get { return !Settings.Current.SongCompact && n != null && n.Length > TimeSpan.Zero; } } RectangleF Bar { get { return new RectangleF(home.X - Left + tx, Base - H + 102 * s, 194 * s, 4 * s); } }
         bool Can(int i) { return n != null && (i == 0 ? n.CanPrev : i == 2 ? n.CanNext : i == 3 ? n.CanShuffle : i == 4 ? n.CanRepeat : true); }
         static string T(TimeSpan t) { return t.TotalHours >= 1 ? t.ToString(@"h\:mm\:ss") : (int)t.TotalMinutes + ":" + t.Seconds.ToString("00"); }
@@ -127,11 +129,11 @@ namespace SGCtoys
             // CD
             float z = Mix(px - 2 * s, cd, ky.X), dx = x0 + Mix(face.X - home.X + px / 2f, 16 * s + cd / 2, kx.X), dy = Base - Mix(foot, H / 2, ky.X); var disc = z < 84 * s ? lo : hi; if (disc == lo) lo.Make(u.Art, px); else hi.Make(u.Art, (int)(144 * s)); disc.Draw(g, dx, dy, z, u.Angle);
             // 버튼: 커져도 제자리
-            float e = Ease(.55f, .95f, t); for (int i = 0; i < 5; i++)
+            float e = Ease(.55f, .95f, t); for (int i = 0; i < 7; i++)
             {
-                float a = i < 3 ? 1 : e; if (a <= 0) continue; var b = Btn(i); float down = touch.At(i); bool act = i == 3 ? n.Shuffle : i == 4 && n.Repeat > 0, can = Can(i); if ((hot == i || down > 0) && can) using (var br = new SolidBrush(Color.FromArgb((int)(a * (26 + 22 * down)), ink))) g.FillEllipse(br, Pressing.Shrink(b, down, s));
+                if (i == 5 || (i == 6 && !Like)) continue; float a = i < 3 || (i == 6 && hx > 0) ? 1 : e; if (a <= 0) continue; var b = Btn(i); float down = touch.At(i); bool act = i == 3 ? n.Shuffle : i == 4 && n.Repeat > 0, can = Can(i); if ((hot == i || down > 0) && can) using (var br = new SolidBrush(Color.FromArgb((int)(a * (26 + 22 * down)), ink))) g.FillEllipse(br, Pressing.Shrink(b, down, s));
                 if (i == 1 && Settings.Current.SongWidgetProgress && n.Length > TimeSpan.Zero && t < 1) { float k = 1 - Ease(0, .4f, t), v = (float)Math.Max(0, Math.Min(1, n.Now.TotalSeconds / n.Length.TotalSeconds)); var q = RectangleF.Inflate(b, -1.5f * s, -1.5f * s); if (k > 0) { using (var pen = new Pen(Color.FromArgb((int)(46 * k), ink), 2 * s)) g.DrawEllipse(pen, q); if (360 * v >= 1) using (var pen = new Pen(Color.FromArgb((int)(230 * k), ink), 2 * s) { StartCap = LineCap.Round, EndCap = LineCap.Round }) g.DrawArc(pen, q, -90, 360 * v); } }
-                SongUi.Glyph(g, i == 0 ? SongUi.Prev : i == 1 ? (n.Playing ? SongUi.Pause : SongUi.Play) : i == 2 ? SongUi.Next : i == 3 ? "\uE8B1" : n.Repeat == 1 ? "\uE8ED" : "\uE8EE", b, (i == 1 ? Mix(18, 20, t) : 14) * s * (1 - .08f * down), Color.FromArgb((int)(a * (can ? 255 : 80)), act ? Accent : ink));
+                SongUi.Glyph(g, i == 6 ? SongUi.Heart : i == 0 ? SongUi.Prev : i == 1 ? (n.Playing ? SongUi.Pause : SongUi.Play) : i == 2 ? SongUi.Next : i == 3 ? "\uE8B1" : n.Repeat == 1 ? "\uE8ED" : "\uE8EE", b, (i == 1 ? Mix(18, 20, t) : i == 6 ? Mix(15, 17, t) : 14) * s * (1 - .08f * down), Color.FromArgb((int)(a * (can ? 255 : 80)), act ? Accent : ink));
             }
             if (e > 0 && Bar1)
             {
@@ -143,15 +145,15 @@ namespace SGCtoys
         }
         void Words(int px)
         {
-            bool two = n.Artist.Length > 0; string head = n.Title + "\n" + n.Artist + "\n"; var c = Dock1; float w = cx[0] - 16 * s - (face.X - home.X) - px - 18 * s; string k = head + c.ToArgb() + " " + w; if (k != smallKey || small == null) { smallKey = k; Leaf(ref small, w, 44 * s, g => { SongUi.Line(g, n.Title, new RectangleF(0, two ? 0 : -4 * s, w, two ? 21 * s : face.Height), 14 * s, true, c, 0, 18 * s); if (two) SongUi.Line(g, n.Artist, new RectangleF(0, 21 * s, w, 18 * s), 12 * s, false, Color.FromArgb(185, c), 0, 18 * s); }); }
-            var m = Mine; float w2 = 194 * s; k = head + m.ToArgb(); if (k != bigKey || big == null) { bigKey = k; Leaf(ref big, w2, 56 * s, g => { SongUi.Line(g, n.Title, new RectangleF(0, 0, w2, 29 * s), 20 * s, true, m, 0, 24 * s); SongUi.Line(g, n.Artist, new RectangleF(0, 30 * s, w2, 22 * s), 14 * s, false, Color.FromArgb(205, m), 0, 24 * s); }); }
+            bool two = n.Artist.Length > 0; string head = n.Title + "\n" + n.Artist + "\n"; var c = Dock1; float w = (hx > 0 && Like ? hx : cx[0]) - 16 * s - (face.X - home.X) - px - 18 * s; string k = head + c.ToArgb() + " " + w; if (k != smallKey || small == null) { smallKey = k; Leaf(ref small, w, 44 * s, g => { SongUi.Line(g, n.Title, new RectangleF(0, two ? 0 : -4 * s, w, two ? 21 * s : face.Height), 14 * s, true, c, 0, 18 * s); if (two) SongUi.Line(g, n.Artist, new RectangleF(0, 21 * s, w, 18 * s), 12 * s, false, Color.FromArgb(185, c), 0, 18 * s); }); }
+            var m = Mine; float w2 = (Like ? 160 : 194) * s; k = head + m.ToArgb() + " " + w2; if (k != bigKey || big == null) { bigKey = k; Leaf(ref big, w2, 56 * s, g => { SongUi.Line(g, n.Title, new RectangleF(0, 0, w2, 29 * s), 20 * s, true, m, 0, 24 * s); SongUi.Line(g, n.Artist, new RectangleF(0, 30 * s, w2, 22 * s), 14 * s, false, Color.FromArgb(205, m), 0, 24 * s); }); }
         }
         static void Leaf(ref Bitmap b, float w, float h, Action<Graphics> draw) { if (b != null) b.Dispose(); b = new Bitmap(Math.Max(1, (int)Math.Ceiling(w)), (int)Math.Ceiling(h), PixelFormat.Format32bppPArgb); using (var g = Graphics.FromImage(b)) { g.SmoothingMode = SmoothingMode.AntiAlias; g.TextRenderingHint = TextRenderingHint.AntiAlias; g.PixelOffsetMode = PixelOffsetMode.HighQuality; draw(g); } }
         static void Put(Graphics g, Bitmap b, float x, float y, float k, float a) { g.InterpolationMode = InterpolationMode.HighQualityBilinear; float w = b.Width * k, h = b.Height * k; using (var ia = new ImageAttributes()) { ia.SetColorMatrix(new ColorMatrix { Matrix33 = Math.Min(1, a) }); g.DrawImage(b, new[] { new PointF(x, y), new PointF(x + w, y), new PointF(x, y + h) }, new RectangleF(0, 0, b.Width, b.Height), GraphicsUnit.Pixel, ia); } }
 
         System.Windows.Forms.Timer flash; int lit; public void Flash(int i) { if (flash == null) { flash = new System.Windows.Forms.Timer { Interval = 130 }; flash.Tick += delegate { flash.Stop(); touch.Up(lit); }; } lit = i; touch.Down(i); flash.Stop(); flash.Start(); if (open && closeAt < DateTime.UtcNow.AddSeconds(1.5)) closeAt = DateTime.UtcNow.AddSeconds(1.5); }
         bool OnDisc(Point p) { float px = Math.Min(face.Height, (int)(48 * s)), z = Mix(px - 2 * s, cd, ky.X), dx = p.X - (home.X - Left + Mix(face.X - home.X + px / 2f, 16 * s + cd / 2, kx.X)), dy = p.Y - (Base - Mix(foot, H / 2, ky.X)); return dx * dx + dy * dy <= z * z / 4; }
-        int Hit(Point p) { if (n == null) return -1; if (Settings.Current.SongMouse && OnDisc(p)) return 5; for (int i = 0; i < (ky.X > .6f ? 5 : 3); i++) if (Btn(i).Contains(p)) return i; if (ky.X < .6f || !Bar1 || !n.CanSeek) return -1; var b = Bar; b.Inflate(4 * s, 9 * s); return b.Contains(p) ? 9 : -1; }
+        int Hit(Point p) { if (n == null) return -1; if (Settings.Current.SongMouse && OnDisc(p)) return 5; for (int i = 0; i < (ky.X > .6f ? 5 : 3); i++) if (Btn(i).Contains(p)) return i; if (Like && (hx > 0 || ky.X > .6f) && Btn(6).Contains(p)) return 6; if (ky.X < .6f || !Bar1 || !n.CanSeek) return -1; var b = Bar; b.Inflate(4 * s, 9 * s); return b.Contains(p) ? 9 : -1; }
         void SeekAt(int x) { var b = Bar; seekTo = Math.Max(0, Math.Min(1, (x - b.X) / b.Width)); }
         protected override void OnMouseMove(MouseEventArgs e) { bool inside = Now1().Contains(e.Location); if (!inside) wasIn = false; if (on && !open && !wasIn && inside && ky.X > .3f) Open(1500); if (seeking) SeekAt(e.X); int h = Hit(e.Location); touch.Move(h); if (h != hot || seeking) { hot = h; Redraw(); } }
         protected override void OnMouseLeave(EventArgs e) { hot = -1; wasIn = false; touch.Move(-1); Redraw(); }
@@ -160,7 +162,7 @@ namespace SGCtoys
         {
             if (n == null || e.Button != MouseButtons.Left) return; int d = press, h = Hit(e.Location); press = -1; if (seeking) { seeking = false; var t = TimeSpan.FromTicks((long)(n.Length.Ticks * (double)seekTo)); n.Position = t; n.At = DateTime.UtcNow; u.Reader.Seek(t); Redraw(); return; }
             if (d == -2 && h < 0 && Now1().Contains(e.Location)) { u.ToggleFlyout(); return; } if (!touch.Up(h) || h < 0 || h == 9 || !Can(h)) return; // 빈 곳을 누르면 들어간다
-            if (h == 0) u.Reader.Prev(); else if (h == 1) u.Reader.PlayPause(); else if (h == 2) u.Reader.Next(); else if (h == 5) u.Remote(1); else if (h == 3) u.Reader.SetShuffle(!n.Shuffle); else u.Reader.SetRepeat(n.Repeat == 0 ? 2 : n.Repeat == 2 ? 1 : 0);
+            if (h == 0) u.Reader.Prev(); else if (h == 1) u.Reader.PlayPause(); else if (h == 2) u.Reader.Next(); else if (h == 5) u.Remote(1); else if (h == 6) SpotifyLike.Toggle(); else if (h == 3) u.Reader.SetShuffle(!n.Shuffle); else u.Reader.SetRepeat(n.Repeat == 0 ? 2 : n.Repeat == 2 ? 1 : 0);
         }
         protected override void Dispose(bool d) { if (d) { if (flash != null) flash.Dispose(); tick.Dispose(); spin.Dispose(); wait.Dispose(); if (live != null) live.End(); lo.Dispose(); hi.Dispose(); if (small != null) small.Dispose(); if (big != null) big.Dispose(); small = big = null; } base.Dispose(d); }
     }

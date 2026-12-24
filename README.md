@@ -33,7 +33,7 @@
 | GlassLook | 유리판의 투명도, 흐림, 테두리 빛, 굴절, 그림자 고르기 |
 | KeyLayer | CapsLock 레이어, Alt+키로 앱 전환 |
 | VolumeFlyout | 화면 모서리에 작은 볼륨 표시 |
-| SongDeck | 재생 중인 곡 표시. 독을 쓰면 도는 CD로 보이고 곡이 바뀌면 커졌다가 돌아감. 그 위에서 휠로 곡 넘기기, 휠 버튼으로 재생·멈춤. 비어 있을 때 휠 버튼을 두 번 누르면 Spotify 재생 |
+| SongDeck | 재생 중인 곡 표시. 독을 쓰면 도는 CD로 보이고 곡이 바뀌면 커졌다가 돌아감. 그 위에서 휠로 곡 넘기기, 휠 버튼으로 재생·멈춤. 비어 있을 때 휠 버튼을 두 번 누르면 Spotify 재생. Spicetify가 있으면 하트 버튼으로 Spotify 좋아요 |
 | SnapClip · PasteDrop | F1 화면 캡처, 탐색기에 붙여넣으면 이미지 파일로 저장 |
 | RecDeck | 화면 녹화 (Shift+F1) |
 | SyncDeck | Syncthing을 켜 두고 폴더와 기기 상태를 트레이에서 보기 |
