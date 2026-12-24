@@ -62,7 +62,7 @@ namespace SGCfind
         public static volatile bool Heavy; const int Rest = 30000; // 아주 많은 결과를 정렬한 뒤에는 쓰던 메모리를 돌려준다
         public static void Trim() { GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce; GC.Collect(); }
 
-        // 물음: 1 검색(글, 정렬, 거꾸로) → 개수·걸린 시간 / 2 줄(처음, 개수) / 3 상태
+        // 물음: 1 검색(글, 정렬, 거꾸로) → 개수·걸린 시간 / 2 줄(처음, 개수) / 3 상태 / 4 폴더 바로 아래의 크기
         static void Talk(NamedPipeServerStream p)
         {
             int[] res = new int[0];
@@ -74,6 +74,7 @@ namespace SGCfind
                         if (op == 1) { string q = r.ReadString(); var by = (By)r.ReadByte(); bool desc = r.ReadBoolean(); if (q.Length > 1000 || by > By.Rank) break; var sw = Stopwatch.StartNew(); res = null; int all; res = ix.Search(q, by, desc, out all); w.Write(all); w.Write(sw.Elapsed.TotalMilliseconds); }
                         else if (op == 2) { int a = r.ReadInt32(), n = Math.Min(r.ReadInt32(), 100000); n = Math.Max(0, Math.Min(n, res.Length - a)); if (a < 0) break; ix.Lock.EnterReadLock(); try { w.Write(n); for (int i = a; i < a + n; i++) { bool ok = ix.Alive(res[i]); w.Write(ok ? ix.NameStr(res[i]) : ""); w.Write(ok ? ix.Folder(res[i]) : ""); w.Write(ok ? ix.SizeOf(res[i]) : 0L); w.Write(ok ? Index.ToTicks(ix.TimeOf(res[i])) : 0L); w.Write(ok && ix.IsDir(res[i])); } } finally { ix.Lock.ExitReadLock(); } }
                         else if (op == 3) { w.Write(state); w.Write(ix.Total); long c = 0; foreach (var v in ix.Vols.ToArray()) c += v.Changes; w.Write(c); w.Write(Process.GetCurrentProcess().PrivateMemorySize64); w.Write((DateTime.UtcNow - born).TotalSeconds); }
+                        else if (op == 4) { string d = r.ReadString(); int n = r.ReadInt32(); if (d.Length < 2 || d.Length > 32000) break; if (!ix.Children(d, Math.Min(n, 2000), w)) w.Write(false); }
                         else if (op == 9) res = new int[0]; else break;
                         var b = m.ToArray(); p.Write(BitConverter.GetBytes(b.Length), 0, 4); p.Write(b, 0, b.Length); p.Flush();
                     }

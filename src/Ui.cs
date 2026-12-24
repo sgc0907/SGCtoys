@@ -75,98 +75,21 @@ namespace SGCtoys
         // 트레이 아이콘: Windows 11 기본 트레이 아이콘처럼 흑백 단색 글리프.
         // 2×2 블록, 오른쪽 위 하나만 45° 돌린 모양. 작업 표시줄이 밝으면 검정, 어두우면 흰색.
         // 켜짐: 채운 블록 / 모두 꺼짐: 테두리만.
-        // SGCtoys 트레이 아이콘: 강조색 둥근 사각형에 흰 "S" (사용자 요청으로 원래 디자인 복원). 모두 꺼지면 회색
-        // 트레이 칸을 Windhawk로 24px까지 키웠으므로 작은 아이콘(16)의 2배로 그려서 확대해도 선명하게
+        // SGCtoys 아이콘은 실행 파일에 든 것(assets/sgctoys.ico) 하나를 트레이와 창이 함께 쓴다. 모두 꺼지면 회색
+        // 트레이는 작은 아이콘(16)의 2배로 꺼내서 독이나 확대된 칸에서도 선명하게
         public static int TrayIconSize { get { return System.Windows.Forms.SystemInformation.SmallIconSize.Width * 2; } }
-
-        public static Icon MakeTrayIcon(bool active, int size)
-        {
-            const int ss = 4;
-            int big = size * ss;
-            var bmp = new Bitmap(big, big);
-            float inset = big * 0.06f; // 옆 아이콘과 붙어 보이지 않게 약간의 여백
-            using (var g = Graphics.FromImage(bmp))
-            using (var f = new Font("Segoe UI", big * 0.62f, FontStyle.Bold, GraphicsUnit.Pixel))
-            using (var b = new SolidBrush(active ? Brand : Color.FromArgb(120, 120, 120)))
-            using (var path = RoundRect(new RectangleF(inset, inset, big - inset * 2, big - inset * 2), big / 5f))
-            {
-                g.SmoothingMode = SmoothingMode.AntiAlias;
-                g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-                g.FillPath(b, path);
-                var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-                g.DrawString("S", f, Brushes.White, new RectangleF(0, big * 0.04f, big, big), sf);
-            }
-            return IconFrom(Downscale(bmp, size));
-        }
-
-        public static Icon MakeTrayIcon(bool active, int size, bool light)
-        {
-            Color fg = light ? Color.FromArgb(0x1A, 0x1A, 0x1A) : Color.White;
-            return IconFrom(RenderBlocks(size, fg, fg, active));
-        }
-
-        // 창/작업 표시줄용 아이콘: 강조색 둥근 사각형 위에 흰 블록
+        public static Icon MakeTrayIcon(bool active, int size) { return MakeAppIcon(active, size); }
         public static Icon MakeAppIcon(bool active, int size)
         {
-            const int ss = 4;
-            int big = size * ss;
-            var bmp = new Bitmap(big, big);
-            using (var g = Graphics.FromImage(bmp))
-            using (var bg = new SolidBrush(active ? Brand : Color.FromArgb(120, 120, 120)))
-            using (var path = RoundRect(new RectangleF(0, 0, big, big), big * 0.22f))
+            var h = new IntPtr[1]; var id = new int[1]; if (PrivateExtractIconsW(System.Windows.Forms.Application.ExecutablePath, 0, size, size, h, id, 1, 0) != 1 || h[0] == IntPtr.Zero) return (Icon)SystemIcons.Application.Clone();
+            try
             {
-                g.SmoothingMode = SmoothingMode.AntiAlias;
-                g.FillPath(bg, path);
-                using (var inner = RenderBlocks((int)(size * 0.68f) * ss, Color.White, Color.White, active))
-                {
-                    int o = (big - inner.Width) / 2;
-                    g.DrawImage(inner, o, o, inner.Width, inner.Height);
-                }
+                if (active) return (Icon)Icon.FromHandle(h[0]).Clone(); var bmp = new Bitmap(size, size); using (var src = Icon.FromHandle(h[0]).ToBitmap()) using (var g = Graphics.FromImage(bmp)) using (var a = new System.Drawing.Imaging.ImageAttributes())
+                { a.SetColorMatrix(new System.Drawing.Imaging.ColorMatrix(new[] { new[] { .3f, .3f, .3f, 0, 0 }, new[] { .59f, .59f, .59f, 0, 0 }, new[] { .11f, .11f, .11f, 0, 0 }, new[] { 0, 0, 0, .8f, 0 }, new[] { 0f, 0, 0, 0, 1 } })); g.DrawImage(src, new Rectangle(0, 0, size, size), 0, 0, src.Width, src.Height, GraphicsUnit.Pixel, a); } return IconFrom(bmp);
             }
-            return IconFrom(Downscale(bmp, size));
+            finally { DestroyIcon(h[0]); }
         }
-
-        static Bitmap RenderBlocks(int size, Color fg, Color accent, bool active)
-        {
-            const int ss = 4;               // 4배로 그린 뒤 줄여서 작은 크기에서도 가장자리를 깔끔하게
-            float S = size * ss;
-            var bmp = new Bitmap((int)S, (int)S);
-            using (var g = Graphics.FromImage(bmp))
-            {
-                g.SmoothingMode = SmoothingMode.AntiAlias;
-                float pad = S * 0.02f, gap = S * 0.10f;
-                float cell = (S - pad * 2 - gap) / 2f, r = cell * 0.24f;
-                var cells = new[] {
-                    new RectangleF(pad, pad + gap * 0f + cell + gap, cell, cell),            // 왼쪽 아래
-                    new RectangleF(pad, pad, cell, cell),                                    // 왼쪽 위
-                    new RectangleF(pad + cell + gap, pad + cell + gap, cell, cell),          // 오른쪽 아래
-                };
-                using (var b = new SolidBrush(fg))
-                using (var pen = new Pen(Color.FromArgb(active ? 255 : 200, fg), S * 0.10f))
-                    foreach (var c in cells)
-                        using (var p = RoundRect(active ? c : Inset(c, pen.Width / 2), r))
-                        {
-                            if (active) g.FillPath(b, p); else g.DrawPath(pen, p);
-                        }
-
-                // 오른쪽 위: 45° 돌린 블록 (살짝 작게)
-                float cx = pad + cell + gap + cell / 2f, cy = pad + cell / 2f, d = cell * 0.80f;
-                var st = g.Save();
-                g.TranslateTransform(cx, cy);
-                g.RotateTransform(45);
-                var diamond = new RectangleF(-d / 2, -d / 2, d, d);
-                using (var b = new SolidBrush(accent))
-                using (var pen = new Pen(Color.FromArgb(200, fg), S * 0.10f))
-                using (var p = RoundRect(active ? diamond : Inset(diamond, pen.Width / 2), r))
-                {
-                    if (active) g.FillPath(b, p); else g.DrawPath(pen, p);
-                }
-                g.Restore(st);
-            }
-            return Downscale(bmp, size);
-        }
-
-        static RectangleF Inset(RectangleF r, float d) { r.Inflate(-d, -d); return r; }
+        [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern int PrivateExtractIconsW(string f, int at, int w, int h, IntPtr[] icons, int[] ids, int n, int fl);
 
         static Bitmap Downscale(Bitmap src, int size)
         {

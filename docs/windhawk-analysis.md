@@ -10,10 +10,10 @@
 | taskbar-clock-customization, taskbar-dock-animation, taskbar-icon-size, taskbar-notification-icon-spacing, taskbar-start-button-position, taskbar-tray-system-icon-tweaks, windows-11-taskbar-styler | DockBar. 원래 작업 표시줄을 숨기고 독과 시계를 띄움 |
 | notifications-placement | NoticeSpot |
 | slick-window-arrangement | SnapGlide. 두 가지를 함께 켜지 않음 |
-| explorer-details-better-file-sizes | 대체 못 함. 탐색기 안의 열을 바꾸는 일 |
+| explorer-details-better-file-sizes | SizeDeck. 탐색기 "크기" 열은 못 채우고, 창 아래쪽에 크기와 큰 순서 목록을 띄움 |
 | windows-11-notification-center-styler | 대체 못 함. 알림 센터 안의 모양을 바꾸는 일 |
 
-대체한 모드 9개는 18:32에 껐어요. 되돌리려면 관리자 PowerShell에서 `tools\windhawk-replaced.ps1 -On`을 실행하고 대시보드에서 DockBar, NoticeSpot, SnapGlide를 꺼요.
+대체한 모드 9개는 18:32에 껐고 18:45에 Windhawk에서도 지웠어요. 남은 모드 2개(탐색기 폴더 크기, 알림 센터 모양)는 SizeDeck을 써 본 뒤에 정해요. Windhawk를 지우면 알림 센터는 Windows 기본 모양으로 돌아가요.
 
 DockBar에 아직 없는 것: 작업 표시줄 단추의 진행률과 숫자 배지, 두 번째 모니터의 독.
 

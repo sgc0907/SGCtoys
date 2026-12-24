@@ -110,7 +110,24 @@ namespace SGCtoys
             UpdateHotkey(Native.GetForegroundWindow());
         }
 
+        static IntPtr FocusedWindow(IntPtr fg)
+        {
+            var info = new Native.GUITHREADINFO { cbSize = Marshal.SizeOf(typeof(Native.GUITHREADINFO)) };
+            uint pid;
+            uint tid = Native.GetWindowThreadProcessId(fg, out pid);
+            return Native.GetGUIThreadInfo(tid, ref info) ? info.hwndFocus : IntPtr.Zero;
+        }
+
         static string ExplorerPath(IntPtr hwnd)
+        {
+            try { dynamic w = ExplorerTab.Of(hwnd); return w == null ? null : (string)w.Document.Folder.Self.Path; } catch { return null; }
+        }
+    }
+
+    // 탐색기 창에서 지금 보이는 탭 (IWebBrowser2). PasteDrop과 SizeDeck이 쓴다
+    static class ExplorerTab
+    {
+        public static object Of(IntPtr hwnd)
         {
             IntPtr activeTab = Native.FindWindowEx(hwnd, IntPtr.Zero, "ShellTabWindowClass", null);
             Type shellType = Type.GetTypeFromProgID("Shell.Application");
@@ -123,7 +140,7 @@ namespace SGCtoys
                     {
                         if ((long)w.HWND != hwnd.ToInt64()) continue;
                         if (activeTab != IntPtr.Zero && TabOf(w) != activeTab) continue;  // Windows 11 탭: 활성 탭만
-                        return (string)w.Document.Folder.Self.Path;
+                        return w;
                     }
                     catch { }
                 }
@@ -132,7 +149,7 @@ namespace SGCtoys
             return null;
         }
 
-        static IntPtr TabOf(object window)
+        public static IntPtr TabOf(object window)
         {
             Guid sid = typeof(IShellBrowser).GUID, iid = sid;
             IntPtr p;
@@ -144,14 +161,6 @@ namespace SGCtoys
                 return sb.GetWindow(out tab) == 0 ? tab : IntPtr.Zero;
             }
             finally { Marshal.Release(p); }
-        }
-
-        static IntPtr FocusedWindow(IntPtr fg)
-        {
-            var info = new Native.GUITHREADINFO { cbSize = Marshal.SizeOf(typeof(Native.GUITHREADINFO)) };
-            uint pid;
-            uint tid = Native.GetWindowThreadProcessId(fg, out pid);
-            return Native.GetGUIThreadInfo(tid, ref info) ? info.hwndFocus : IntPtr.Zero;
         }
 
         [ComImport, Guid("6d5140c1-7436-11ce-8034-00aa006009fa"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]

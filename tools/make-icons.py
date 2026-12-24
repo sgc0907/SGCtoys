@@ -1,7 +1,8 @@
 # 아이콘 만들기: assets/zip/<확장자>.ico (종류마다 다른 색 + 큰 확장자 글자), assets/sgctoys.ico (실행 파일)
-# 사용: python tools/make-icons.py [미리보기.png]
+# 사용: python tools/make-icons.py [미리보기.png]  (--app이면 sgctoys.ico만)
 import io, os, struct, sys
-from PIL import Image, ImageDraw, ImageFont
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'assets')
 SIZES = [16, 20, 24, 32, 40, 48, 64, 96, 128, 256]; K = 8
 COLORS = {
@@ -47,10 +48,33 @@ def draw(n, label, col):
         d.text((128 * u - (b[0] + b[2]) / 2, 157 * u - (b[1] + b[3]) / 2), t, font=f, fill=w)
     return im.resize((n, n), Image.BOX if small else Image.LANCZOS)
 
-def app(n):                                         # 트레이와 같은 파란 "S"
-    S = n * K; im = Image.new('RGBA', (S, S)); d = ImageDraw.Draw(im); i = S * .04
-    d.rounded_rectangle([i, i, S - i, S - i], S / 5, fill=(0, 95, 184, 255)); f = ImageFont.truetype('C:/Windows/Fonts/segoeuib.ttf', round(S * .72)); b = d.textbbox((0, 0), 'S', font=f)
-    d.text((S / 2 - (b[0] + b[2]) / 2, S / 2 - (b[1] + b[3]) / 2), 'S', font=f, fill='white'); return im.resize((n, n), Image.LANCZOS)
+def hexc(h): return np.array([int(h[i:i+2],16) for i in (0,2,4)],float)
+def sq(X,Y,r,n=5): # 둥근 사각형 (초타원)
+    return (np.abs(X)**n+np.abs(Y)**n)**(1/n)-r
+def ring(X,Y,cy,r,w,h,a): # 위 고리: 오른쪽 아래가 트인 둥근 띠까지의 거리
+    x=X-128; xs=x-np.clip(x,-h,h); y=Y-cy; d=np.abs(np.hypot(xs,y)-r); th=np.degrees(np.arctan2(y,xs)); gap=(x>h)&(th>a)&(th<90)
+    ex,ey=h+r*np.cos(np.radians(a)),r*np.sin(np.radians(a)); e=np.minimum(np.hypot(x-ex,y-ey),np.hypot(x-h,y-r)); return np.where(gap,e,d)-w/2
+def blur(a,r): return np.asarray(Image.fromarray((np.clip(a,0,1)*255).astype('uint8')).filter(ImageFilter.GaussianBlur(r)),float)/255
+def app(n):                                         # 파란 유리판 위에 한 줄로 접힌 띠 모양 S. 24px까지는 획을 굵게 하고 빛은 뺀다
+    k=4 if n>=96 else 8; S=n*k; u=S/256; y,x=np.mgrid[0:S,0:S]; X=(x+.5)/u; Y=(y+.5)/u; small=n<=24
+    R=126 if small else 120; d=sq(X-128,Y-128,R); mask=np.clip(.5-d*u,0,1)
+    t=np.clip((X*.45+Y*.9-20)/300,0,1)[...,None]
+    a,b,c=map(hexc,('46D0FF','0A74FF','4A2BD8'))
+    col=np.where(t<.5,a+(b-a)*t*2,b+(c-b)*(t*2-1))
+    g=np.exp(-(((X-70)/110)**2+((Y-34)/80)**2))[...,None]*.30; col=col+(255-col)*g
+    if not small: # 유리 테두리: 위쪽이 밝고 아래는 가늘게
+        e=np.clip(1+d/2.4,0,1)*(d<0); hi=np.clip((128-Y)/128,0,1)*.75+np.clip((Y-180)/76,0,1)*.28; col=col+(255-col)*(e*hi)[...,None]
+        gl=np.clip(1+d/16,0,1)**3*(d<0)*.10; col=col+(255-col)*gl[...,None]
+    r,w,h,a=(41,42,9,-8) if small else (39,33,9,-16); cy=128
+    U=np.clip(.5-ring(X,Y,cy-r,r,w,h,a)*u,0,1); L=np.clip(.5-ring(256-X,256-Y,cy-r,r,w,h,a)*u,0,1); A=np.maximum(U,L)
+    if not small: sh=blur(np.roll(A,round(7*u),0),9*u); col=col*(1-(sh*.34)[...,None])+hexc('08206E')*(sh*.34)[...,None]
+    top,bot=hexc('FFFFFF'),hexc('CFE4FF'); v=np.clip((Y-60)/140,0,1)[...,None]; ink=top+(bot-top)*v
+    if not small: # 아래 고리가 위 고리 밑으로 들어가는 접힌 자리
+        f=blur(U,7*u)*L*np.clip((X-112)/40,0,1)*np.clip(ring(X,Y,cy-r,r,w,h,a)/3+1,0,1)*.55; ink=ink*(1-f[...,None])+hexc('3B63E8')*f[...,None]
+        ed=(A-np.roll(A,round(2.2*u),0)).clip(0,1); ink=ink+(255-ink)*(ed*.9)[...,None]
+    col=col*(1-A[...,None])+ink*A[...,None]
+    out=np.dstack([np.clip(col,0,255),mask*255]).astype('uint8'); pm=out.astype(float); pm[...,:3]*=pm[...,3:]/255
+    q=pm.reshape(n,k,n,k,4).mean((1,3)); al=np.maximum(q[...,3:],1e-6); q[...,:3]=q[...,:3]*255/al; return Image.fromarray(np.clip(q+.5,0,255).astype('uint8'),'RGBA')
 
 def save(path, ims):
     data = []
@@ -62,6 +86,7 @@ def save(path, ims):
     for im, b in zip(ims, data): h += struct.pack('<BBBBHHII', im.width % 256, im.width % 256, 0, 0, 1, 32, len(b), off); off += len(b)
     open(path, 'wb').write(h + b''.join(data))
 
+if '--app' in sys.argv: save(os.path.join(ROOT, 'sgctoys.ico'), [app(n) for n in SIZES]); sys.exit()
 os.makedirs(os.path.join(ROOT, 'zip'), exist_ok=True); all_ = {}
 for e, c in COLORS.items(): all_[e] = [draw(n, e, rgb(c)) for n in SIZES]; save(os.path.join(ROOT, 'zip', e + '.ico'), all_[e])
 a = [app(n) for n in SIZES]; save(os.path.join(ROOT, 'sgctoys.ico'), a)

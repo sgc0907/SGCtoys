@@ -116,7 +116,7 @@ namespace SGCtoys
         public readonly LockKeysModule LockKeys;
         public readonly CatMeterModule CatMeter = new CatMeterModule();
         public SyncModule Sync { get; private set; }
-        public readonly TalkModule Talk = new TalkModule(); public readonly NoticeSpotModule Notice = new NoticeSpotModule(); public readonly SnapGlideModule Glide = new SnapGlideModule(); public readonly DockModule Dock = new DockModule();
+        public readonly TalkModule Talk = new TalkModule(); public readonly NoticeSpotModule Notice = new NoticeSpotModule(); public readonly SnapGlideModule Glide = new SnapGlideModule(); public readonly DockModule Dock = new DockModule(); public readonly SizeModule Sizes = new SizeModule();
         // 시작 단계 시간 기록 (%APPDATA%\SGCtoys\startup.log) — 부팅 직후 늦게 뜨는지 확인용
         public static readonly System.Diagnostics.Stopwatch Since = System.Diagnostics.Stopwatch.StartNew();
         public static void StartLog(string what)
@@ -228,6 +228,8 @@ namespace SGCtoys
             invoker.BeginInvoke((Action)(() => { MakeTrayIcons(); Apply(); if (Ui.LoadTheme() && dashboard != null && !dashboard.IsDisposed) dashboard = dashboard.Remake(); }));
         }
 
+        string look; public void Restyle() { var s = Settings.Current; string k = GlassLook.Key + "|" + s.DockClockEnabled + s.DockClockSize + s.DockClockSeconds + s.DockClockDate; if (k == look) return; look = k; Dock.Restyle(); Sizes.Restyle(); } // 유리와 시계 모양
+
         // 설정을 모듈과 트레이에 반영
         void FirstIdle(object sender, EventArgs e) { Application.Idle -= FirstIdle; StartLog("ready (tray + hooks)"); }
 
@@ -249,7 +251,7 @@ namespace SGCtoys
             OtpHotkey.Reload(s.OtpHotkey);
             OtpHotkey.SetEnabled(true);
             Lingo.SetEnabled(s.LingoEnabled);
-            CatMeter.SetEnabled(s.CatMeterEnabled); Sync.SetEnabled(s.SyncEnabled); Talk.SetEnabled(s.TalkEnabled); Notice.SetEnabled(s.NoticeSpotEnabled); Glide.SetEnabled(s.SnapGlideEnabled); Dock.SetEnabled(s.DockEnabled); Dock.Recheck();
+            CatMeter.SetEnabled(s.CatMeterEnabled); Sync.SetEnabled(s.SyncEnabled); Talk.SetEnabled(s.TalkEnabled); Notice.SetEnabled(s.NoticeSpotEnabled); Glide.SetEnabled(s.SnapGlideEnabled); Dock.SetEnabled(s.DockEnabled); Dock.Recheck(); Sizes.SetEnabled(s.SizeEnabled); Restyle();
             Song.SetEnabled(s.SongEnabled);
             LockKeys.SetEnabled(s.LockKeysEnabled);
             Record.Reload(s.RecordHotkey);

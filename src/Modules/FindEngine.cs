@@ -28,7 +28,7 @@ namespace SGCtoys
         public static string Install() { try { using (var p = Process.Start(new ProcessStartInfo(Ours, "--install " + WindowsIdentity.GetCurrent().User.Value) { UseShellExecute = true, Verb = "runas" })) { p.WaitForExit(); return p.ExitCode == 0 ? null : "설치하지 못했어요 (" + p.ExitCode + ")"; } } catch (System.ComponentModel.Win32Exception e) { return e.NativeErrorCode == 1223 ? "관리자 승인을 취소했어요." : e.Message; } }
         public static string Remove() { try { using (var p = Process.Start(new ProcessStartInfo(Ours, "--remove") { UseShellExecute = true, Verb = "runas" })) { p.WaitForExit(); return null; } } catch (System.ComponentModel.Win32Exception e) { return e.NativeErrorCode == 1223 ? "관리자 승인을 취소했어요." : e.Message; } }
 
-        readonly object gate = new object(); readonly AutoResetEvent wake = new AutoResetEvent(false); string want; int wantId; bool started; NamedPipeClientStream pipe; BinaryReader r; DateTime asked;
+        readonly object gate = new object(); readonly AutoResetEvent wake = new AutoResetEvent(false); string want; int wantId; bool started; NamedPipeClientStream pipe; BinaryReader r; static DateTime asked;
         public event Action<int, List<FindItem>, int, double> Found; // 번호, 줄, 전체 개수(-1이면 도우미가 없음), 걸린 ms
         public void Ask(int id, string q) { lock (gate) { want = q; wantId = id; if (!started) { started = true; new Thread(Loop) { IsBackground = true, Name = "FindDeck" }.Start(); } } wake.Set(); }
         void Loop()
@@ -50,8 +50,9 @@ namespace SGCtoys
         void Drop() { if (pipe != null) pipe.Dispose(); pipe = null; }
         void Connect()
         {
-            if (pipe != null && pipe.IsConnected) return; Drop(); var p = new NamedPipeClientStream(".", "SGCtoys.Find", PipeDirection.InOut); try { p.Connect(150); } catch (Exception) { p.Dispose(); if (HasEngine && DateTime.UtcNow > asked.AddSeconds(20)) { asked = DateTime.UtcNow; Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "schtasks.exe"), "/run /tn SGCtoys_Find") { UseShellExecute = false, CreateNoWindow = true }).Dispose(); } throw; } pipe = p; r = new BinaryReader(p, Encoding.UTF8);
+            if (pipe != null && pipe.IsConnected) return; Drop(); var p = new NamedPipeClientStream(".", "SGCtoys.Find", PipeDirection.InOut); try { p.Connect(150); } catch (Exception) { p.Dispose(); Wake(); throw; } pipe = p; r = new BinaryReader(p, Encoding.UTF8);
         }
+        public static void Wake() { if (HasEngine && DateTime.UtcNow > asked.AddSeconds(20)) { asked = DateTime.UtcNow; Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "schtasks.exe"), "/run /tn SGCtoys_Find") { UseShellExecute = false, CreateNoWindow = true }).Dispose(); } } // 도우미가 꺼져 있으면 켠다
         public static string Size(long n) { return n < 1024 ? n + " B" : n < 1 << 20 ? (n / 1024.0).ToString("0") + " KB" : n < 1 << 30 ? (n / 1048576.0).ToString("0.#") + " MB" : (n / 1073741824.0).ToString("0.##") + " GB"; }
         static string When(long ft) { if (ft <= 0) return ""; var t = DateTime.FromFileTime(ft); var d = DateTime.Today - t.Date; return d.Days == 0 ? "오늘 " + t.ToString("HH:mm") : d.Days == 1 ? "어제" : t.Year == DateTime.Today.Year ? t.ToString("M월 d일") : t.ToString("yyyy. M. d."); }
     }

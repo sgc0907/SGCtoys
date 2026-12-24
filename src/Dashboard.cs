@@ -59,6 +59,7 @@ namespace SGCtoys
             pages["view"] = BuildView;
             pages["play"] = BuildPlay;
             pages["sync"] = BuildSync;
+            pages["clock"] = BuildClock; pages["glass"] = BuildGlass; pages["size"] = BuildSize;
 
             // Dock=Top은 나중에 추가한 것이 위로 가므로 역순으로 추가
             AddNav("lighting", "\uE781", "Lighting", () => Settings.Current.LightingWithMonitorOff);
@@ -66,7 +67,11 @@ namespace SGCtoys
             AddNav("vpn", "\uE705", "JapanGate", () => Settings.Current.VpnEnabled && app.Vpn.State == VpnState.Connected);
             AddNav("sync", "\uE895", "SyncDeck", () => Settings.Current.SyncEnabled);
             AddNav("zip", "\uF012", "ZipDeck", () => Settings.Current.ZipEnabled);
+            AddNav("size", "\uE8B7", "SizeDeck", () => Settings.Current.SizeEnabled);
             AddGroup("파일과 연결");
+            AddNav("glass", "\uE790", "GlassLook", () => Settings.Current.GlassLookEnabled);
+            AddNav("clock", "\uE823", "DockClock", () => Settings.Current.DockClockEnabled);
+            AddGroup("독과 유리");
             AddNav("volume", "\uE767", "VolumeFlyout", () => Settings.Current.VolumeOsdEnabled);
             AddNav("song", "\uE8D6", "SongDeck", () => Settings.Current.SongEnabled);
             AddNav("record", "\uE7C8", "RecDeck", () => Settings.Current.RecordEnabled);
@@ -341,6 +346,8 @@ namespace SGCtoys
                 ModuleRow("\uE90E", "TaskbarTweaks 휠 음량", "작업 표시줄 위에서 휠을 굴려 음량 조절", () => Settings.Current.TaskbarWheelVolume, v => Settings.Current.TaskbarWheelVolume = v),
                 ModuleRow("\uE8BB", "TaskbarTweaks 가운데 클릭", "실행 중인 앱 버튼을 가운데 클릭하면 창 닫기", () => Settings.Current.TaskbarMiddleClose, v => Settings.Current.TaskbarMiddleClose = v),
                 ModuleRow("\uE75B", "DockBar", "작업 표시줄 대신 Mac 스타일 독과 시계 쓰기", () => Settings.Current.DockEnabled, v => Settings.Current.DockEnabled = v),
+                ModuleRow("\uE823", "DockClock", "독 시계의 크기와 초, 날짜 고르기", () => Settings.Current.DockClockEnabled, v => Settings.Current.DockClockEnabled = v),
+                ModuleRow("\uE790", "GlassLook", "모든 유리판의 투명도, 흐림, 테두리 빛 고르기", () => Settings.Current.GlassLookEnabled, v => Settings.Current.GlassLookEnabled = v),
                 ModuleRow("\uE7C4", "SnapGlide", "창을 놓으면 가까운 가장자리에 붙고, 던지면 미끄러져요 (Alt를 누르면 그대로)", () => Settings.Current.SnapGlideEnabled, v => Settings.Current.SnapGlideEnabled = v),
                 ModuleRow("\uEA8F", "NoticeSpot", "Windows 알림을 화면 오른쪽 위에 띄우기", () => Settings.Current.NoticeSpotEnabled, v => Settings.Current.NoticeSpotEnabled = v),
                 ModuleRow("\uE9D9", "CatMeter", "CPU를 많이 쓸수록 빨리 달리는 트레이 고양이", () => Settings.Current.CatMeterEnabled, v => Settings.Current.CatMeterEnabled = v),
@@ -348,6 +355,7 @@ namespace SGCtoys
                 ModuleRow("\uE781", "Lighting", "모니터를 모두 끌 때 본체 조명도 끄고, 입력이 있으면 되돌리기", () => Settings.Current.LightingWithMonitorOff, v => Settings.Current.LightingWithMonitorOff = v)));
             page.Controls.Add(Section("파일과 연결"));
             page.Controls.Add(Group(
+                ModuleRow("\uE8B7", "SizeDeck", "탐색기 창 아래쪽에 폴더 크기, 누르면 큰 것부터 보기", () => Settings.Current.SizeEnabled, v => Settings.Current.SizeEnabled = v),
                 ModuleRow("\uF012", "ZipDeck", "탐색기 우클릭으로 압축하고 풀기, 압축 파일 안 보기", () => Settings.Current.ZipEnabled, v => Settings.Current.ZipEnabled = v),
                 ModuleRow("\uE895", "SyncDeck", "Syncthing을 켜 두고 동기화 상태를 트레이에 표시", () => Settings.Current.SyncEnabled, v => Settings.Current.SyncEnabled = v),
                 ModuleRow("\uE8BD", "TalkDeck", "카카오톡 아래 광고를 가리고 목록을 그만큼 늘리기", () => Settings.Current.TalkEnabled, v => Settings.Current.TalkEnabled = v)));

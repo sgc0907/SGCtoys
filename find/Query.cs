@@ -39,6 +39,20 @@ namespace SGCfind
         public string Folder(int id) { var v = V(id); int e = E(id); if (e == 5) return ""; var l = new List<string>(); int p = v.ParentOf(e); for (int i = 0; i < 300; i++) { if (p < 0 || p >= v.N || v.Name[p] == 0) { l.Add("?"); break; } l.Add(Names.Str(v.Name[p])); if (p == 5) break; p = v.Parent[p]; } l.Reverse(); return string.Join("\\", l.ToArray()); }
         public int Total { get { int c = 0; foreach (var v in Vols) c += v.Live; return c; } }
 
+        // ---------------- 폴더 크기 (SizeDeck) ----------------
+        // 경로를 따라 내려가 그 폴더 바로 아래 항목을 큰 순서로 max개까지 적는다. 없는 자리면 false
+        public bool Children(string path, int max, System.IO.BinaryWriter w)
+        {
+            var part = path.TrimEnd('\\').Split('\\'); Lock.EnterReadLock(); try
+            {
+                Volume v = null; foreach (var x in Vols) if (x.Ready && x.Root.Equals(part[0], StringComparison.OrdinalIgnoreCase)) v = x; if (v == null) return false; int at = 5;
+                for (int i = 1; i < part.Length; i++) { int next = -1; for (int r = 24; r < v.N; r++) if (v.Parent[r] == at && v.Name[r] != 0 && (v.Flag[r] & 1) != 0 && Names.Str(v.Name[r]).Equals(part[i], StringComparison.OrdinalIgnoreCase)) { next = r; break; } if (next < 0) return false; at = next; }
+                w.Write(true); w.Write(v.Size(at)); if (max <= 0) { w.Write(0); w.Write(0); w.Write(0L); return true; } var l = new List<int>(); for (int r = 24; r < v.N; r++) if (v.Parent[r] == at && v.Name[r] != 0) l.Add(r); for (int x = 0; x < v.X; x++) if (v.XPar[x] == at && v.XName[x] != 0) l.Add(Volume.Extra + x);
+                l.Sort((a, b) => v.Size(v.RecOf(b)).CompareTo(v.Size(v.RecOf(a)))); int n = Math.Min(max, l.Count); w.Write(n); for (int i = 0; i < n; i++) { int r = v.RecOf(l[i]); w.Write(Names.Str(v.NameOf(l[i]))); w.Write(v.Size(r)); w.Write((v.Flag[r] & 1) != 0); } long rest = 0; for (int i = n; i < l.Count; i++) rest += v.Size(v.RecOf(l[i])); w.Write(l.Count - n); w.Write(rest); return true;
+            }
+            finally { Lock.ExitReadLock(); }
+        }
+
         // ---------------- 검색어 ----------------
         static readonly byte[] Fold = MakeFold(); static byte[] MakeFold() { var f = new byte[256]; for (int i = 0; i < 256; i++) f[i] = (byte)(i >= 'A' && i <= 'Z' ? i + 32 : i); return f; }
         class Term
