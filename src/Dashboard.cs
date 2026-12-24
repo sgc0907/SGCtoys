@@ -322,6 +322,8 @@ namespace SGCtoys
                 () => Settings.Current.ZipEnabled, v => Settings.Current.ZipEnabled = v));
             page.Controls.Add(ModuleCard("\uE714", "RecDeck", "화면 영역·창·모니터를 소리와 함께 mp4로 녹화 (반디캠 대체)",
                 () => Settings.Current.RecordEnabled, v => Settings.Current.RecordEnabled = v));
+            page.Controls.Add(ModuleCard("\uE9D9", "CatMeter", "CPU를 많이 쓸수록 빨리 달리는 트레이 고양이. 마우스를 올리면 CPU·RAM·GPU 표시 (RunCat 대체)",
+                () => Settings.Current.CatMeterEnabled, v => Settings.Current.CatMeterEnabled = v));
             page.Controls.Add(ModuleCard("\uE8C1", "LingoDeck", "글을 고르고 Ctrl+C를 두 번 누르면 PC 안에서 번역 (DeepL 대체)",
                 () => Settings.Current.LingoEnabled, v => Settings.Current.LingoEnabled = v));
 

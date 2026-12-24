@@ -208,7 +208,15 @@ namespace SGCtoys
             return IconFrom(Downscale(bmp, size));
         }
 
-        static Icon IconFrom(Bitmap bmp)
+        // Windows는 숨김/표시 설정을 아이콘 번호로 기억한다. NotifyIcon은 만든 순서대로 번호를 매기므로,
+        // 모듈을 늘리거나 껐다 켜도 설정이 다른 아이콘과 섞이지 않게 번호를 고정한다 (1 본체, 2 AppMixer, 3 Brightness, 4 OTPVault, 10 CatMeter)
+        public static NotifyIcon NewTray(int id)
+        {
+            var t = new NotifyIcon(); var f = typeof(NotifyIcon).GetField("id", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            if (f != null) f.SetValue(t, id); return t;
+        }
+
+        public static Icon IconFrom(Bitmap bmp)
         {
             var h = bmp.GetHicon();
             var icon = (Icon)Icon.FromHandle(h).Clone(); // 복제본은 핸들을 따로 가지므로 원본 핸들은 해제

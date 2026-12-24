@@ -122,7 +122,7 @@ namespace SGCtoys
             {
                 var menu = new System.Windows.Forms.ContextMenuStrip();
                 menu.Items.Add("OTPVault 열기", null, delegate { SgcApp.Instance.ShowDashboard(); });
-                tray = new System.Windows.Forms.NotifyIcon { ContextMenuStrip = menu };
+                tray = Ui.NewTray(4); tray.ContextMenuStrip = menu;
                 tray.MouseClick += (s, e) => { if (e.Button == System.Windows.Forms.MouseButtons.Left) CopyFavorite(); };
             }
             bool light = Ui.TaskbarIsLight();

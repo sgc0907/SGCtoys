@@ -100,6 +100,7 @@ namespace SGCtoys
         public readonly OtpHotkeyModule OtpHotkey;
         public readonly LingoModule Lingo;
         public readonly RecordModule Record;
+        public readonly CatMeterModule CatMeter = new CatMeterModule();
         // 시작 단계 시간 기록 (%APPDATA%\SGCtoys\startup.log) — 부팅 직후 늦게 뜨는지 확인용
         public static readonly System.Diagnostics.Stopwatch Since = System.Diagnostics.Stopwatch.StartNew();
         public static void StartLog(string what)
@@ -177,7 +178,7 @@ namespace SGCtoys
                 new ToolStripMenuItem("종료", null, delegate { UserExit(); }),
             });
 
-            tray = new NotifyIcon { Icon = iconOn, Text = Program.AppName, ContextMenuStrip = menu, Visible = true };
+            tray = Ui.NewTray(1); tray.Icon = iconOn; tray.Text = Program.AppName; tray.ContextMenuStrip = menu; tray.Visible = true;
             tray.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) ShowDashboard(); };
 
             msgWindow = new MessageWindow(this);
@@ -229,6 +230,7 @@ namespace SGCtoys
             OtpHotkey.Reload(s.OtpHotkey);
             OtpHotkey.SetEnabled(true);
             Lingo.SetEnabled(s.LingoEnabled);
+            CatMeter.SetEnabled(s.CatMeterEnabled);
             Record.Reload(s.RecordHotkey);
             Record.SetEnabled(s.RecordEnabled);
             recordItem.Visible = s.RecordEnabled;
@@ -314,6 +316,7 @@ namespace SGCtoys
             OtpTray.Hide();
             LingoEngine.Stop();
             Record.Shutdown();
+            CatMeter.SetEnabled(false);
             SystemEvents.SessionSwitch -= OnSessionSwitch;
             SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
             Settings.Changed -= Apply;

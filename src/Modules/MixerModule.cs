@@ -38,7 +38,7 @@ namespace SGCtoys
                 menu.Items.Add("Windows 볼륨 믹서 열기", null, delegate { Apps.Run("ms-settings:apps-volume"); });
                 menu.Items.Add(new ToolStripSeparator());
                 menu.Items.Add("SGCtoys 대시보드", null, delegate { SgcApp.Instance.ShowDashboard(); });
-                tray = new NotifyIcon { Text = "AppMixer - 앱별 음량", ContextMenuStrip = menu };
+                tray = Ui.NewTray(2); tray.Text = "AppMixer - 앱별 음량"; tray.ContextMenuStrip = menu;
                 tray.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) Toggle(); };
                 UpdateIcon(true);
                 tray.Visible = true;

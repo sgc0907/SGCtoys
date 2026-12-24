@@ -23,6 +23,8 @@ namespace SGCtoys
         [DataMember] public bool TaskbarMiddleClose;   // TaskbarTweaks: 가운데 클릭 = 창 닫기
         [DataMember] public bool ZipEnabled;           // ZipDeck: 탐색기 우클릭 압축·풀기 메뉴
         [DataMember] public bool LingoEnabled;         // LingoDeck: Ctrl+C 두 번 = 번역
+        [DataMember] public bool CatMeterEnabled;      // CatMeter: 트레이 고양이 + CPU·RAM·GPU
+        [DataMember] public bool CatMeterPlaced;       // 처음 한 번 작업 표시줄에 꺼내 놓았는지
         [DataMember] public bool LightingWithMonitorOff; // Lighting: 모니터 끄기 때 팬·그래픽카드 조명도 끄기
 
         // ---- 공통 ----
@@ -77,6 +79,7 @@ namespace SGCtoys
             TaskbarMiddleClose = true;
             ZipEnabled = true;
             LingoEnabled = true;
+            CatMeterEnabled = true;
             RecordEnabled = true;
             RecordHotkey = "Shift+F1";
             RecordSound = true;

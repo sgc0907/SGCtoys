@@ -266,7 +266,7 @@ namespace SGCtoys
                 menu.Items.Add("디스플레이 설정 열기", null, delegate { Apps.Run("ms-settings:display"); });
                 menu.Items.Add(new ToolStripSeparator());
                 menu.Items.Add("SGCtoys 대시보드", null, delegate { SgcApp.Instance.ShowDashboard(); });
-                tray = new NotifyIcon { Text = "Brightness - 모니터 밝기", ContextMenuStrip = menu };
+                tray = Ui.NewTray(3); tray.Text = "Brightness - 모니터 밝기"; tray.ContextMenuStrip = menu;
                 tray.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) Toggle(); };
                 UpdateIcon();
                 tray.Visible = true;
