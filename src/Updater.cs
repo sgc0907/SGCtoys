@@ -33,7 +33,7 @@ namespace SGCtoys
         {
             try
             {
-                if (!File.Exists(Mark)) return null; Version v; bool ok = Version.TryParse(File.ReadAllText(Mark).Trim(), out v) && Mine >= v; File.Delete(Mark); string old = Temp; ThreadPool.QueueUserWorkItem(delegate { for (int i = 0; i < 10; i++) try { Thread.Sleep(3000); if (busy) return; if (Directory.Exists(old)) Directory.Delete(old, true); return; } catch (Exception) { } }); // 설치 파일이 아직 끝나는 중일 수 있다
+                if (!File.Exists(Mark)) return null; Version v; bool ok = Version.TryParse(File.ReadAllText(Mark).Trim(), out v) && Mine >= v; File.Delete(Mark); Environment.CurrentDirectory = Root; /*설치 파일에게서 물려받은 작업 폴더가 임시 폴더라 그대로면 지울 수 없다*/ string old = Temp; ThreadPool.QueueUserWorkItem(delegate { for (int i = 0; i < 10; i++) try { Thread.Sleep(3000); if (busy) return; if (Directory.Exists(old)) Directory.Delete(old, true); return; } catch (Exception) { } }); // 설치 파일이 아직 끝나는 중일 수 있다
                 return ok ? Mine + " 버전으로 업데이트했어요." : "업데이트하지 못해서 쓰던 버전을 다시 켰어요. 대시보드에서 다시 해 볼 수 있어요.";
             }
             catch (Exception) { return null; }
@@ -76,7 +76,7 @@ namespace SGCtoys
                     using (var r = Get(f.browser_download_url, 30000)) using (var i = r.GetResponseStream()) using (var o = File.Create(to)) { var buf = new byte[1 << 20]; long have = 0; int n; while ((n = i.Read(buf, 0, buf.Length)) > 0) { if (stop) throw new OperationCanceledException(); o.Write(buf, 0, n); have += n; if (have > f.size) break; status = "받는 중이에요 " + have * 100 / Math.Max(1, f.size) + "%"; } }
                     status = "받은 파일을 확인하는 중이에요…"; if (!Same(to, f.size, f.digest)) { File.Delete(to); throw new InvalidDataException("받은 파일이 온전하지 않아요"); }
                     while (SgcApp.Instance != null && SgcApp.Instance.Record != null && SgcApp.Instance.Record.Recording) { status = "녹화가 끝나면 설치해요."; if (stop) throw new OperationCanceledException(); Thread.Sleep(1000); }
-                    status = "설치하는 중이에요. 잠깐 꺼졌다 켜져요."; File.WriteAllText(Mark, v.ToString()); SgcApp.StartLog("update to " + v); using (Process.Start(new ProcessStartInfo(to, "/quiet") { UseShellExecute = false, WorkingDirectory = Temp })) { }
+                    status = "설치하는 중이에요. 잠깐 꺼졌다 켜져요."; File.WriteAllText(Mark, v.ToString()); SgcApp.StartLog("update to " + v); using (Process.Start(new ProcessStartInfo(to, "/quiet") { UseShellExecute = false, WorkingDirectory = Path.GetTempPath() })) { }
                     Thread.Sleep(60000); status = "설치가 끝나지 않았어요. 다시 눌러 주세요."; // 여기까지 오면 설치 파일이 우리를 끄지 못한 것
                 }
                 catch (OperationCanceledException) { status = "멈췄어요."; }
