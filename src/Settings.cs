@@ -22,6 +22,7 @@ namespace SGCtoys
         [DataMember] public bool TaskbarWheelVolume;   // TaskbarTweaks: 작업 표시줄 휠 = 음량
         [DataMember] public bool TaskbarMiddleClose;   // TaskbarTweaks: 가운데 클릭 = 창 닫기
         [DataMember] public bool ZipEnabled;           // ZipDeck: 탐색기 우클릭 압축·풀기 메뉴
+        [DataMember] public bool LingoEnabled;         // LingoDeck: Ctrl+C 두 번 = 번역
         [DataMember] public bool LightingWithMonitorOff; // Lighting: 모니터 끄기 때 팬·그래픽카드 조명도 끄기
 
         // ---- 공통 ----
@@ -41,6 +42,10 @@ namespace SGCtoys
 
         // ---- OTPVault ----
         [DataMember] public string OtpHotkey;         // 즐겨찾기 코드 복사 단축키 (예: "F3", "Ctrl+Shift+O"), 빈 문자열 = 끔
+
+        // ---- LingoDeck ----
+        [DataMember] public string LingoKoreanTo;     // 한국어를 옮길 언어 (en, ja …)
+        [DataMember] public int LingoIdleMinutes;     // 안 쓰면 모델을 내리는 시간
 
         // ---- 이미지 붙여넣기 ----
         [DataMember] public string PasteFilePrefix;
@@ -62,6 +67,9 @@ namespace SGCtoys
             TaskbarWheelVolume = true;
             TaskbarMiddleClose = true;
             ZipEnabled = true;
+            LingoEnabled = true;
+            LingoKoreanTo = "en";
+            LingoIdleMinutes = 3;
             LightingWithMonitorOff = true;
             ExcludedProcesses = new List<string> { "EternalReturn.exe" };
             VolumeStep = 2;
@@ -105,6 +113,7 @@ namespace SGCtoys
             if (string.IsNullOrEmpty(OsdPosition)) OsdPosition = "BottomRight";
             if (PasteFilePrefix == null) PasteFilePrefix = "";
             if (OtpHotkey == null) OtpHotkey = "";
+            if (Lingo.Index(LingoKoreanTo) < 1) LingoKoreanTo = "en";
             if (CapsLayer == null) CapsLayer = KeyLayerDefaults.Layer();
             if (AppHotkeys == null) AppHotkeys = KeyLayerDefaults.Apps();
             CapsLayer.RemoveAll(b => b == null);

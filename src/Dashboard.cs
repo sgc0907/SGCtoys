@@ -52,11 +52,13 @@ namespace SGCtoys
             pages["otp"] = BuildOtp;
             pages["lighting"] = BuildLighting;
             pages["zip"] = BuildZip;
+            pages["lingo"] = BuildLingo;
 
             // Dock=Top은 나중에 추가한 것이 위로 가므로 역순으로 추가
             AddNav("lighting", "\uE781", "Lighting", null);
             AddNav("otp", "\uE8D7", "OTPVault", null);
             AddNav("vpn", "\uE705", "JapanGate", () => Settings.Current.VpnEnabled && app.Vpn.State == VpnState.Connected);
+            AddNav("lingo", "\uE8C1", "LingoDeck", () => Settings.Current.LingoEnabled);
             AddNav("zip", "\uF012", "ZipDeck", () => Settings.Current.ZipEnabled);
             AddNav("paste", "\uE722", "SnapClip·PasteDrop", () => Settings.Current.PasteImageEnabled || Settings.Current.CaptureEnabled);
             AddNav("volume", "\uE767", "VolumeFlyout", () => Settings.Current.VolumeOsdEnabled);
@@ -316,6 +318,8 @@ namespace SGCtoys
 
             page.Controls.Add(ModuleCard("\uF012", "ZipDeck", "탐색기 우클릭으로 압축하고 풀기, 압축 파일 안 보기 (반디집 대체)",
                 () => Settings.Current.ZipEnabled, v => Settings.Current.ZipEnabled = v));
+            page.Controls.Add(ModuleCard("\uE8C1", "LingoDeck", "글을 고르고 Ctrl+C를 두 번 누르면 PC 안에서 번역 (DeepL 대체)",
+                () => Settings.Current.LingoEnabled, v => Settings.Current.LingoEnabled = v));
 
             page.Controls.Add(Section("제외 프로그램"));
             page.Controls.Add(BuildExclusionCard());

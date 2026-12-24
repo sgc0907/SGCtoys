@@ -98,6 +98,7 @@ namespace SGCtoys
         public readonly TaskbarTweaksModule Taskbar;
         public readonly OtpTray OtpTray = new OtpTray();
         public readonly OtpHotkeyModule OtpHotkey;
+        public readonly LingoModule Lingo;
         // 시작 단계 시간 기록 (%APPDATA%\SGCtoys\startup.log) — 부팅 직후 늦게 뜨는지 확인용
         public static readonly System.Diagnostics.Stopwatch Since = System.Diagnostics.Stopwatch.StartNew();
         public static void StartLog(string what)
@@ -140,6 +141,8 @@ namespace SGCtoys
             Application.Idle += FirstIdle;
             Worker.Enqueue(OpenRgb.EnsureServer); // 조명 제어용 OpenRGB 서버
             Worker.Enqueue(() => { System.Threading.Thread.Sleep(8000); if (MysticGpu.Available) BrightnessModule.LightLog("startup gpu on request", MysticGpu.Request(true)); }); // 평소엔 그래픽카드 조명 켜 둠 (흰색 Breathing). 메인보드·팬 조명은 켜지 않음 (사용자: "팬 다시 꺼")
+            Lingo = new LingoModule(RunOnUi);
+            KeyboardHook.Register(Lingo);     // 보기만 하고 삼키지 않으므로 맨 앞
             KeyboardHook.Register(KeyLayer);  // 등록 순서 = 키를 받는 순서
             KeyboardHook.Register(VolumeOsd);
             KeyboardHook.Register(Capture);
@@ -221,6 +224,7 @@ namespace SGCtoys
             OtpTray.WatchEnteExports();
             OtpHotkey.Reload(s.OtpHotkey);
             OtpHotkey.SetEnabled(true);
+            Lingo.SetEnabled(s.LingoEnabled);
             bool zip = s.ZipEnabled; ThreadPool.QueueUserWorkItem(_ => { try { lock (typeof(ZipShell)) ZipShell.Apply(zip); } catch (Exception e) { StartLog("zip menu: " + e.Message); } });
             if (s.BrightnessEnabled) Brightness.UpdateIcon();
             vpnItem.Visible = vpnSep.Visible = s.VpnEnabled;
@@ -300,6 +304,7 @@ namespace SGCtoys
             Brightness.SetEnabled(false);
             Taskbar.SetEnabled(false);
             OtpTray.Hide();
+            LingoEngine.Stop();
             SystemEvents.SessionSwitch -= OnSessionSwitch;
             SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
             Settings.Changed -= Apply;
