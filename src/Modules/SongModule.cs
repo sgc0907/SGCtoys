@@ -232,11 +232,11 @@ namespace SGCtoys
     // ---------------- 화면 위쪽 가운데 창 ----------------
     class SongFlyout : Form
     {
-        const int Wd = 380, Ht = 124; readonly SongUi u; int hot = -1; bool seeking, compact; float seekTo; DateTime closeAt;
+        const int Wd = 380, Ht = 124; readonly SongUi u; int hot = -1; bool seeking, compact; float seekTo; DateTime closeAt; readonly Pressing touch;
         readonly System.Windows.Forms.Timer tick = new System.Windows.Forms.Timer { Interval = 200 }, fade = new System.Windows.Forms.Timer { Interval = 15 };
         public SongFlyout(SongUi u)
         {
-            this.u = u; FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual; TopMost = true;
+            this.u = u; touch = new Pressing(this, Invalidate); FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual; TopMost = true;
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true);
             tick.Tick += delegate { if (u.Stay || Bounds.Contains(Cursor.Position)) { if (closeAt < DateTime.UtcNow.AddSeconds(1.5)) closeAt = DateTime.UtcNow.AddSeconds(1.5); } else if (DateTime.UtcNow > closeAt) { tick.Stop(); fade.Start(); return; } Invalidate(); };
             fade.Tick += delegate { double o = Opacity - 0.12; if (o <= 0) Close2(); else Opacity = o; };
@@ -266,7 +266,7 @@ namespace SGCtoys
             else { u.Cover(g, new RectangleF(14 * s, 14 * s, 96 * s, 96 * s), 6 * s, false); SongUi.Text(g, n.Title, new RectangleF(x, 10 * s, w, 24 * s), 15 * s, FontStyle.Bold, fg, StringAlignment.Center); SongUi.Text(g, n.Artist, new RectangleF(x, 33 * s, w, 19 * s), 12.5f * s, FontStyle.Regular, Color.FromArgb(180, fg), StringAlignment.Center); }
             for (int i = compact ? 1 : 0; i < (compact ? 4 : 5); i++)
             {
-                var b = Btn(i); bool on = (i == 0 && n.Shuffle) || (i == 4 && n.Repeat > 0); if (hot == i && Can(i)) using (var q = Ui.RoundRect(b, 5 * s)) using (var br = new SolidBrush(Color.FromArgb(28, fg))) g.FillPath(br, q);
+                var b = Btn(i); bool on = (i == 0 && n.Shuffle) || (i == 4 && n.Repeat > 0); float px = touch.At(i); if ((hot == i || px > 0) && Can(i)) using (var q = Ui.RoundRect(Pressing.Shrink(b, px, s), 6 * s)) using (var br = new SolidBrush(Color.FromArgb((int)(28 + 26 * px), fg))) g.FillPath(br, q);
                 SongUi.Glyph(g, i == 0 ? "\uE8B1" : i == 1 ? SongUi.Prev : i == 2 ? (n.Playing ? SongUi.Pause : SongUi.Play) : i == 3 ? SongUi.Next : n.Repeat == 1 ? "\uE8ED" : "\uE8EE", b, (i == 2 ? 19 : 15) * s, !Can(i) ? Color.FromArgb(70, fg) : on ? u.Theme.Fill : fg);
             }
             if (compact || n.Length <= TimeSpan.Zero) return; var bar = Bar; var now = seeking ? TimeSpan.FromTicks((long)(n.Length.Ticks * (double)seekTo)) : n.Now; float v = (float)Math.Min(1, now.TotalSeconds / n.Length.TotalSeconds);
@@ -275,14 +275,14 @@ namespace SGCtoys
         }
         int Hit(Point p) { for (int i = 0; i < 5; i++) if (Btn(i).Contains(p)) return i; var b = Bar; b.Inflate(4 * u.S, 9 * u.S); return !compact && u.Now != null && u.Now.CanSeek && b.Contains(p) ? 9 : -1; }
         void SeekAt(int x) { var b = Bar; seekTo = Math.Max(0, Math.Min(1, (x - b.X) / b.Width)); }
-        protected override void OnMouseMove(MouseEventArgs e) { if (seeking) SeekAt(e.X); int h = Hit(e.Location); if (h != hot || seeking) { hot = h; Cursor = h >= 0 && (h == 9 || Can(h)) ? Cursors.Hand : Cursors.Default; Invalidate(); } }
+        protected override void OnMouseMove(MouseEventArgs e) { if (seeking) SeekAt(e.X); int h = Hit(e.Location); touch.Move(h); if (h != hot || seeking) { hot = h; Cursor = h >= 0 && (h == 9 || Can(h)) ? Cursors.Hand : Cursors.Default; Invalidate(); } }
         protected override void OnMouseLeave(EventArgs e) { hot = -1; Invalidate(); }
-        protected override void OnMouseDown(MouseEventArgs e) { if (e.Button == MouseButtons.Left && Hit(e.Location) == 9) { seeking = true; SeekAt(e.X); Invalidate(); } }
+        protected override void OnMouseDown(MouseEventArgs e) { int d = Hit(e.Location); if (e.Button == MouseButtons.Left && d >= 0 && d < 9) touch.Down(d); if (e.Button == MouseButtons.Left && d == 9) { seeking = true; SeekAt(e.X); Invalidate(); } }
         protected override void OnMouseUp(MouseEventArgs e)
         {
             var n = u.Now; if (n == null || e.Button != MouseButtons.Left) return;
             if (seeking) { seeking = false; var t = TimeSpan.FromTicks((long)(n.Length.Ticks * (double)seekTo)); n.Position = t; n.At = DateTime.UtcNow; u.Reader.Seek(t); Invalidate(); return; }
-            int h = Hit(e.Location); if (h < 0 || h == 9 || !Can(h)) return;
+            int h = Hit(e.Location); if (!touch.Up(h) || h < 0 || h == 9 || !Can(h)) return;
             if (h == 0) u.Reader.SetShuffle(!n.Shuffle); else if (h == 1) u.Reader.Prev(); else if (h == 2) u.Reader.PlayPause(); else if (h == 3) u.Reader.Next(); else u.Reader.SetRepeat(n.Repeat == 0 ? 2 : n.Repeat == 2 ? 1 : 0);
         }
         protected override void Dispose(bool d) { if (d) { tick.Dispose(); fade.Dispose(); } base.Dispose(d); }

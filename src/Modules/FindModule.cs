@@ -113,11 +113,6 @@ namespace SGCtoys
         void Add(string head, List<FindItem> l) { if (l.Count == 0) return; rows.Add(new Row { Head = head, H = S(28) }); foreach (var i in l) rows.Add(new Row { Item = i, H = S(48) }); }
 
         // ---------------- 손맛: 마우스로 만지는 것만 스프링으로 움직인다. 단축키와 화살표는 늘 즉시 ----------------
-        class Spring // 지금 값과 속도에서 이어서 목표로 간다. 중간에 목표가 바뀌어도 끊기지 않는다 (넘침 없음)
-        {
-            public float X, V, T; public void Set(float x) { X = T = x; V = 0; } public bool Still { get { return X == T && V == 0; } }
-            public void Step(float dt, float response, float rest) { float w = 6.2832f / response, d = X - T, e = (float)Math.Exp(-w * dt), b = V + w * d; X = T + (d + b * dt) * e; V = (V - w * b * dt) * e; if (Math.Abs(X - T) < rest && Math.Abs(V) < rest * 20) Set(T); }
-        }
         readonly Spring roll = new Spring(), push = new Spring(); readonly Spring[] lit = { new Spring(), new Spring(), new Spring() }; volatile bool moving; int closedAt; Stopwatch clock = new Stopwatch(); object hit; Point downAt; int dragBar = -1; bool inside;
         bool Calm { get { bool on = true; SystemParametersInfo(0x1042, 0, ref on, 0); return !on; } } // Windows "애니메이션 효과"를 끈 사람에게는 움직이지 않는다
         void Animate()
@@ -193,7 +188,7 @@ namespace SGCtoys
         int Act(Point p) { foreach (var x in hot) if (x.Key.Contains(p)) return x.Value; return -1; }
         void Popup(Point p)
         {
-            var i = Now; bool file = i.Kind == FindKind.File || i.Kind == FindKind.Folder; var m = new ContextMenuStrip(); m.Items.Add(i.Kind == FindKind.Calc ? "결과 복사" : "열기", null, delegate { Do(0); }); if (file) { m.Items.Add("있는 폴더 열기", null, delegate { Do(1); }); m.Items.Add("경로 복사", null, delegate { Do(3); }); } if (i.Kind == FindKind.App) m.Items.Add("관리자 권한으로 실행", null, delegate { Do(2); }); hold = true; m.Closed += delegate { hold = false; Post(() => m.Dispose()); }; m.Show(this, p);
+            var i = Now; bool file = i.Kind == FindKind.File || i.Kind == FindKind.Folder; var m = new SoftMenu(); m.Items.Add(i.Kind == FindKind.Calc ? "결과 복사" : "열기", null, delegate { Do(0); }); if (file) { m.Items.Add("있는 폴더 열기", null, delegate { Do(1); }); m.Items.Add("경로 복사", null, delegate { Do(3); }); } if (i.Kind == FindKind.App) m.Items.Add("관리자 권한으로 실행", null, delegate { Do(2); }); hold = true; m.Closed += delegate { hold = false; Post(() => m.Dispose()); }; m.Show(this, p);
         }
 
         // ---------------- 그리기: 투명도가 있는 그림을 만들어 창 전체로 올린다 ----------------

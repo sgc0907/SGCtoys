@@ -12,8 +12,8 @@ namespace SGCtoys
         {
             var page = NewPage("PlayDeck", "동영상을 찍은 지점 그대로 이동해 보고, 90도 돌려 저장해요");
             page.Controls.Add(ModuleCard("\uE714", "PlayDeck 사용", File.Exists(Mpv.Dll) ? "끄면 우클릭 메뉴와 기본 앱 목록에서 빠져요." : "재생 엔진 파일(models\\mpv\\libmpv-2.dll)이 없어서 아직 재생할 수 없어요.", () => Settings.Current.PlayEnabled, v => Settings.Current.PlayEnabled = v));
-            var def = new Button { Text = "기본 앱 설정 열기", AutoSize = true, FlatStyle = FlatStyle.System }; def.Click += delegate { try { Process.Start(new ProcessStartInfo("ms-settings:defaultapps?registeredAppUser=SGCtoys%20PlayDeck") { UseShellExecute = true }); } catch { } };
-            var open = new Button { Text = "플레이어 열기", AutoSize = true, FlatStyle = FlatStyle.System }; open.Click += delegate { try { Process.Start(Application.ExecutablePath, "--play"); } catch { } };
+            var def = new PushButton { Text = "기본 앱 설정 열기", AutoSize = true }; def.Click += delegate { try { Process.Start(new ProcessStartInfo("ms-settings:defaultapps?registeredAppUser=SGCtoys%20PlayDeck") { UseShellExecute = true }); } catch { } };
+            var open = new PushButton { Text = "플레이어 열기", AutoSize = true }; open.Click += delegate { try { Process.Start(Application.ExecutablePath, "--play"); } catch { } };
             page.Controls.Add(new Card().Add(Row("더블클릭으로 열기", "Windows 설정에서 SGCtoys PlayDeck을 고르면 동영상을 더블클릭했을 때 바로 떠요.", def)).Add(Divider()).Add(Row("플레이어 열기", "동영상이나 자막 파일을 창에 끌어다 놓아도 돼요.", open)));
             page.Controls.Add(Section("재생"));
             var secs = new[] { 0.5, 1, 2, 3, 5, 10 }; var step = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 120, Font = BodyFont }; foreach (var x in secs) step.Items.Add(x.ToString("0.#") + "초"); step.SelectedIndex = Math.Max(0, Array.IndexOf(secs, Settings.Current.PlayStep)); step.SelectedIndexChanged += delegate { Settings.Current.PlayStep = secs[step.SelectedIndex]; Settings.Save(); };

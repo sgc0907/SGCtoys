@@ -147,7 +147,7 @@ namespace SGCtoys
             for (int i = 0; i < pairs.Length; i += 2)
             {
                 var a = (Action)pairs[i + 1];
-                var b = new Button { Text = (string)pairs[i], AutoSize = true, FlatStyle = FlatStyle.System, Margin = new Padding(i == 0 ? 0 : 6, 0, 0, 0) };
+                var b = new PushButton { Text = (string)pairs[i], AutoSize = true, Margin = new Padding(i == 0 ? 0 : 6, 0, 0, 0) };
                 b.Click += delegate { a(); };
                 bar.Controls.Add(b);
             }
@@ -171,7 +171,7 @@ namespace SGCtoys
         public KeyCaptureBox()
         {
             ReadOnly = true;
-            BackColor = SystemColors.Window;
+            BackColor = Ui.Field;
             Cursor = Cursors.Hand;
         }
 
@@ -193,7 +193,7 @@ namespace SGCtoys
         public ShortcutCaptureBox()
         {
             ReadOnly = true;
-            BackColor = SystemColors.Window;
+            BackColor = Ui.Field;
             Cursor = Cursors.Hand;
         }
 
@@ -215,7 +215,7 @@ namespace SGCtoys
     {
         protected readonly TableLayoutPanel grid;
         protected readonly Label error;
-        static readonly Font F = new Font("Segoe UI", 10f);
+        static readonly Font F = Ui.F(10f);
 
         protected EditDialog(string title)
         {
@@ -227,22 +227,22 @@ namespace SGCtoys
             StartPosition = FormStartPosition.CenterParent;
             AutoSize = true;
             AutoSizeMode = AutoSizeMode.GrowAndShrink;
-            Padding = new Padding(16);
+            Padding = new Padding(0, 0, 20, 16);
             BackColor = Ui.Window;
 
-            var outer = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, WrapContents = false };
+            var outer = new FlowLayoutPanel { Location = new Point(20, 16), FlowDirection = FlowDirection.TopDown, AutoSize = true, WrapContents = false };
             grid = new TableLayoutPanel { ColumnCount = 2, AutoSize = true };
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            error = new Label { AutoSize = true, ForeColor = Color.FromArgb(0xC4, 0x2B, 0x1C), MaximumSize = new Size(460, 0), Margin = new Padding(0, 8, 0, 0) };
-            var ok = new Button { Text = "저장", AutoSize = true, FlatStyle = FlatStyle.System };
-            var cancel = new Button { Text = "취소", AutoSize = true, FlatStyle = FlatStyle.System, DialogResult = DialogResult.Cancel };
+            error = new Label { AutoSize = true, ForeColor = Ui.Danger, MaximumSize = new Size(460, 0), Margin = new Padding(0, 8, 0, 0) };
+            var ok = new PushButton { Primary = true, Text = "저장", AutoSize = true };
+            var cancel = new PushButton { Text = "취소", AutoSize = true, DialogResult = DialogResult.Cancel };
             ok.Click += delegate { string e = Validate2(); if (e == null) { DialogResult = DialogResult.OK; } else error.Text = e; };
             var buttons = new FlowLayoutPanel { FlowDirection = FlowDirection.RightToLeft, AutoSize = true, Dock = DockStyle.Fill, Margin = new Padding(0, 12, 0, 0) };
             buttons.Controls.Add(cancel); buttons.Controls.Add(ok);
             outer.Controls.Add(grid); outer.Controls.Add(error); outer.Controls.Add(buttons);
             Controls.Add(outer);
-            AcceptButton = ok; CancelButton = cancel;
+            AcceptButton = ok; CancelButton = cancel; Ui.Dress(this);
         }
 
         protected T AddRow<T>(string label, T c, string hint = null) where T : Control
@@ -253,9 +253,9 @@ namespace SGCtoys
             else
             {
                 var p = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, WrapContents = false, Margin = new Padding(0) };
-                c.Margin = new Padding(3, 4, 3, 0);
+                c.Margin = new Padding(3, 4, 3, c is ComboBox ? 6 : 2);
                 p.Controls.Add(c);
-                p.Controls.Add(new Label { Text = hint, AutoSize = true, ForeColor = Ui.SubText, Font = new Font("Segoe UI", 8.5f), MaximumSize = new Size(340, 0), Margin = new Padding(3, 2, 3, 4) });
+                p.Controls.Add(new Label { Text = hint, AutoSize = true, ForeColor = Ui.SubText, Font = Ui.F(8.5f), MaximumSize = new Size(340, 0), Margin = new Padding(3, 2, 3, 4) });
                 grid.Controls.Add(p, 1, r);
             }
             return c;
@@ -360,7 +360,7 @@ namespace SGCtoys
 
             var runRow = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0) };
             run = new TextBox { Width = 300, Text = h.Run };
-            var browse = new Button { Text = "찾아보기…", AutoSize = true, FlatStyle = FlatStyle.System };
+            var browse = new PushButton { Text = "찾아보기…", AutoSize = true };
             browse.Click += delegate
             {
                 using (var d = new OpenFileDialog { Filter = "프로그램|*.exe;*.lnk;*.bat;*.cmd|모든 파일|*.*" })

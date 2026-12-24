@@ -11,7 +11,7 @@ namespace SGCtoys
         {
             var page = NewPage("ZipDeck", "탐색기 우클릭으로 압축하고 풀어요. 압축 파일 안을 폴더처럼 볼 수도 있어요");
             page.Controls.Add(ModuleCard("\uF012", "ZipDeck 사용", "끄면 우클릭 메뉴가 사라져요.", () => Settings.Current.ZipEnabled, v => Settings.Current.ZipEnabled = v));
-            var def = new Button { Text = "기본 앱 설정 열기", AutoSize = true, FlatStyle = FlatStyle.System };
+            var def = new PushButton { Text = "기본 앱 설정 열기", AutoSize = true };
             def.Click += delegate { try { Process.Start(new ProcessStartInfo("ms-settings:defaultapps?registeredAppUser=SGCtoys%20ZipDeck") { UseShellExecute = true }); } catch { } };
             page.Controls.Add(new Card().Add(Row("더블클릭으로 풀기", "압축 파일을 더블클릭하면 바로 풀려요. 다른 프로그램이 열리는 확장자는 Windows 설정에서 SGCtoys ZipDeck을 골라 주세요.", def)));
             page.Controls.Add(Section("우클릭 메뉴"));

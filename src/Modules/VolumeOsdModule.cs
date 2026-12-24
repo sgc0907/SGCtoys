@@ -429,20 +429,12 @@ namespace SGCtoys
     {
         public Color Background, Border, Text, Track, Fill;
 
-        static string textFontName;
-        public static string TextFontName
+        public static string TextFontName { get { return Ui.FontName; } }
+        // Windows 강조색에서 테마에 맞는 단계
+        public static Color AccentFor(bool light)
         {
-            get
-            {
-                if (textFontName == null)
-                {
-                    textFontName = "Segoe UI";
-                    using (var fc = new InstalledFontCollection())
-                        foreach (var f in fc.Families)
-                            if (f.Name == "Segoe UI Variable Text") { textFontName = f.Name; break; }
-                }
-                return textFontName;
-            }
+            try { using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\Accent")) { var p = k == null ? null : k.GetValue("AccentPalette") as byte[]; int i = light ? 4 : 1; if (p != null && p.Length >= (i + 1) * 4) return Color.FromArgb(p[i * 4], p[i * 4 + 1], p[i * 4 + 2]); } } catch (Exception) { }
+            return light ? Color.FromArgb(0x00, 0x5F, 0xB8) : Color.FromArgb(0x4C, 0xC2, 0xFF);
         }
 
         public static OsdTheme Current()

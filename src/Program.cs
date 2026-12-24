@@ -112,6 +112,7 @@ namespace SGCtoys
         public readonly SongModule Song = new SongModule();
         public readonly LockKeysModule LockKeys;
         public readonly CatMeterModule CatMeter = new CatMeterModule();
+        public SyncModule Sync { get; private set; }
         // 시작 단계 시간 기록 (%APPDATA%\SGCtoys\startup.log) — 부팅 직후 늦게 뜨는지 확인용
         public static readonly System.Diagnostics.Stopwatch Since = System.Diagnostics.Stopwatch.StartNew();
         public static void StartLog(string what)
@@ -163,7 +164,7 @@ namespace SGCtoys
             KeyboardHook.Register(Capture);
             OtpHotkey = new OtpHotkeyModule(() => OtpTray.HasFavorite, () => RunOnUi(OtpTray.CopyFavorite));
             KeyboardHook.Register(OtpHotkey);
-            Record = new RecordModule(RunOnUi);
+            Sync = new SyncModule(RunOnUi); Record = new RecordModule(RunOnUi);
             KeyboardHook.Register(Record);
             KeyboardHook.Register(Find = new FindModule(RunOnUi));
             bool hooked = KeyboardHook.Install();
@@ -173,7 +174,7 @@ namespace SGCtoys
 
             MakeTrayIcons();
 
-            var menu = new ContextMenuStrip();
+            var menu = new SoftMenu();
             var open = new ToolStripMenuItem("대시보드 열기", null, delegate { ShowDashboard(); });
             open.Font = new Font(open.Font, FontStyle.Bold);
             keyLayerItem = new ToolStripMenuItem("KeyLayer", null, delegate { Toggle(() => Settings.Current.KeyLayerEnabled = !Settings.Current.KeyLayerEnabled); });
@@ -220,7 +221,7 @@ namespace SGCtoys
         void OnUserPreferenceChanged(object s, UserPreferenceChangedEventArgs e)
         {
             if (e.Category != UserPreferenceCategory.General && e.Category != UserPreferenceCategory.VisualStyle) return;
-            invoker.BeginInvoke((Action)(() => { MakeTrayIcons(); Apply(); }));
+            invoker.BeginInvoke((Action)(() => { MakeTrayIcons(); Apply(); if (Ui.LoadTheme() && dashboard != null && !dashboard.IsDisposed) dashboard = dashboard.Remake(); }));
         }
 
         // 설정을 모듈과 트레이에 반영
@@ -244,7 +245,7 @@ namespace SGCtoys
             OtpHotkey.Reload(s.OtpHotkey);
             OtpHotkey.SetEnabled(true);
             Lingo.SetEnabled(s.LingoEnabled);
-            CatMeter.SetEnabled(s.CatMeterEnabled);
+            CatMeter.SetEnabled(s.CatMeterEnabled); Sync.SetEnabled(s.SyncEnabled);
             Song.SetEnabled(s.SongEnabled);
             LockKeys.SetEnabled(s.LockKeysEnabled);
             Record.Reload(s.RecordHotkey);
@@ -335,7 +336,7 @@ namespace SGCtoys
             OtpTray.Hide();
             LingoEngine.Stop();
             Record.Shutdown();
-            CatMeter.SetEnabled(false);
+            CatMeter.SetEnabled(false); Sync.Shutdown();
             Song.SetEnabled(false);
             SystemEvents.SessionSwitch -= OnSessionSwitch;
             SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;

@@ -261,7 +261,7 @@ namespace SGCtoys
             Enabled = on;
             if (on)
             {
-                var menu = new ContextMenuStrip();
+                var menu = new SoftMenu();
                 menu.Items.Add("모니터 끄기", null, delegate { TurnOffDisplays(); });
                 menu.Items.Add("디스플레이 설정 열기", null, delegate { Apps.Run("ms-settings:display"); });
                 menu.Items.Add(new ToolStripSeparator());
@@ -320,7 +320,7 @@ namespace SGCtoys
         Row dragging, hover;
         string status = "밝기를 읽는 중…";
         readonly System.Windows.Forms.Timer tick = new System.Windows.Forms.Timer { Interval = 33 };
-        bool wasDown = true;
+        bool wasDown = true; readonly Backdrop back = new Backdrop();
 
         // 끄는 중에 DDC/CI 명령이 쌓이지 않도록 모니터마다 마지막 값만 보낸다
         readonly Dictionary<DisplayMonitor, int> pending = new Dictionary<DisplayMonitor, int>();
@@ -353,7 +353,7 @@ namespace SGCtoys
             valueFont = nameFont;
             iconFont = new Font(Ui.IconFontName, 16f * s, GraphicsUnit.Pixel);
             int round = 2; Native.DwmSetWindowAttribute(Handle, 33, ref round, 4);
-            int border = ColorTranslator.ToWin32(theme.Border); Native.DwmSetWindowAttribute(Handle, 34, ref border, 4);
+            int border = ColorTranslator.ToWin32(theme.Border); Native.DwmSetWindowAttribute(Handle, 34, ref border, 4); var wa = Screen.PrimaryScreen.WorkingArea; int side = (int)((Wd + 24) * s); back.Take(new Rectangle(wa.Right - side, wa.Top, side, wa.Height), s);
             Layout2();
             shownAt = DateTime.Now;
             Show();
@@ -389,7 +389,7 @@ namespace SGCtoys
             Monitors.Release(list);
         }
 
-        protected override void OnFormClosed(FormClosedEventArgs e) { closing = true; wake.Set(); tick.Stop(); base.OnFormClosed(e); }
+        protected override void OnFormClosed(FormClosedEventArgs e) { closing = true; wake.Set(); tick.Stop(); back.Dispose(); base.OnFormClosed(e); }
         // 트레이 아이콘을 누른 직후엔 Windows가 포커스를 작업 표시줄로 되돌려 창이 바로 꺼지는 일이 있다 → 처음 0.8초는 닫지 말고 다시 앞으로
         protected override void OnDeactivate(EventArgs e)
         {
@@ -447,7 +447,7 @@ namespace SGCtoys
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics;
-            g.Clear(theme.Background);
+            back.Paint(g, Bounds, theme);
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
             Color sub = Color.FromArgb((theme.Text.R + theme.Background.R * 2) / 3, (theme.Text.G + theme.Background.G * 2) / 3, (theme.Text.B + theme.Background.B * 2) / 3);
@@ -457,9 +457,9 @@ namespace SGCtoys
                 return;
             }
             // 맨 아래: 모니터 끄기 버튼
-            using (var p = Ui.RoundRect(offRect, 4 * s))
+            using (var p = Ui.RoundRect(Pressing.Shrink(offRect, touch.At(0), s), 6 * s))
             {
-                using (var b = new SolidBrush(offHover ? Color.FromArgb(24, theme.Text) : Color.FromArgb(10, theme.Text))) g.FillPath(b, p);
+                using (var b = new SolidBrush(offHover ? Color.FromArgb((int)(24 + 22 * touch.At(0)), theme.Text) : Color.FromArgb(10, theme.Text))) g.FillPath(b, p);
                 using (var pen = new Pen(theme.Border)) g.DrawPath(pen, p);
             }
             TextRenderer.DrawText(g, "\uE7E8", iconFont, new Rectangle((int)(offRect.X + 10 * s), (int)offRect.Y, (int)(24 * s), (int)offRect.Height), theme.Text,
@@ -490,13 +490,13 @@ namespace SGCtoys
         }
 
         RectangleF offRect;
-        bool offHover;
+        bool offHover; Pressing touchOff; Pressing touch { get { return touchOff ?? (touchOff = new Pressing(this, Invalidate)); } }
 
         Row RowAt(Point p) { foreach (var r in rows) if (r.Bounds.Contains(p) && (r.Mon == null || r.Mon.Ok)) return r; return null; }
 
         protected override void OnMouseDown(MouseEventArgs e)
         {
-            if (e.Button == MouseButtons.Left && offRect.Contains(e.Location)) { Close(); BrightnessModule.TurnOffDisplays(); return; }
+            if (e.Button == MouseButtons.Left && offRect.Contains(e.Location)) { touch.Down(0); return; }
             var r = RowAt(e.Location);
             if (r == null || e.Button != MouseButtons.Left) return;
             var t = r.Track; t.Inflate(10 * s, 12 * s);
@@ -509,11 +509,11 @@ namespace SGCtoys
         {
             if (dragging != null) { SetValue(dragging, (int)Math.Round((e.X - dragging.Track.X) / dragging.Track.Width * 100)); return; }
             var r = RowAt(e.Location);
-            bool oh = offRect.Contains(e.Location);
+            bool oh = offRect.Contains(e.Location); touch.Move(oh ? 0 : -1);
             if (r != hover || oh != offHover) { hover = r; offHover = oh; Invalidate(); }
         }
 
-        protected override void OnMouseUp(MouseEventArgs e) { dragging = null; Capture = false; Invalidate(); }
+        protected override void OnMouseUp(MouseEventArgs e) { dragging = null; Capture = false; Invalidate(); if (e.Button == MouseButtons.Left && touch.Up(offRect.Contains(e.Location) ? 0 : -1)) { Close(); BrightnessModule.TurnOffDisplays(); } }
 
         protected override void OnMouseWheel(MouseEventArgs e)
         {

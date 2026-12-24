@@ -138,7 +138,7 @@ namespace SGCtoys
 
             // 즐겨찾기 코드 복사 단축키
             var hotBox = new ShortcutCaptureBox { Width = 150, Font = BodyFont };
-            var hotNote = new Label { AutoSize = true, Font = SmallFont, ForeColor = Ui.SubText, Margin = new Padding(12, 0, 0, 6) };
+            var hotNote = new Label { AutoSize = true, Font = SmallFont, ForeColor = Ui.SubText, Margin = new Padding(3, 0, 0, 6) };
             Action showHot = () => { hotBox.Text = Settings.Current.OtpHotkey.Length == 0 ? "꺼짐" : Settings.Current.OtpHotkey; };
             Action<string> setHot = v =>
             {

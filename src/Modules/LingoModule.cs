@@ -72,7 +72,7 @@ namespace SGCtoys
         public LingoWindow()
         {
             AutoScaleDimensions = new SizeF(96, 96); AutoScaleMode = AutoScaleMode.Dpi;
-            Text = "LingoDeck"; Font = new Font("Segoe UI", 10f); BackColor = Ui.Window; Icon = Ui.MakeAppIcon(true, 32); KeyPreview = true;
+            Text = "LingoDeck"; Font = Ui.F(10f); BackColor = Ui.Window; Icon = Ui.MakeAppIcon(true, 32); KeyPreview = true;
             StartPosition = FormStartPosition.Manual; ShowInTaskbar = false; MinimizeBox = MaximizeBox = false; TopMost = true; ClientSize = new Size(560, 420); MinimumSize = new Size(420, 320);
             var top = new Panel { Dock = DockStyle.Top, Size = new Size(560, 44) };
             from = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Location = new Point(12, 9), Width = 170, DropDownHeight = 340 }; from.Items.Add("자동 감지"); foreach (var l in Lingo.Langs) from.Items.Add(l[1]); from.SelectedIndex = 0;
@@ -84,20 +84,20 @@ namespace SGCtoys
             split.RowStyles.Add(new RowStyle(SizeType.Percent, 42)); split.RowStyles.Add(new RowStyle(SizeType.Percent, 58));
             src = Box(false); dst = Box(true); split.Controls.Add(Frame(src), 0, 0); split.Controls.Add(Frame(dst), 0, 1);
             var bot = new Panel { Dock = DockStyle.Bottom, Size = new Size(560, 46) };
-            status = new Label { Location = new Point(12, 13), Size = new Size(420, 20), Anchor = AnchorStyles.Left | AnchorStyles.Top | AnchorStyles.Right, ForeColor = Ui.SubText, Font = new Font("Segoe UI", 9f), AutoEllipsis = true };
-            copy = new Button { Text = "복사", Size = new Size(90, 30), Location = new Point(458, 7), Anchor = AnchorStyles.Top | AnchorStyles.Right, FlatStyle = FlatStyle.System, Enabled = false };
+            status = new Label { Location = new Point(12, 13), Size = new Size(420, 20), Anchor = AnchorStyles.Left | AnchorStyles.Top | AnchorStyles.Right, ForeColor = Ui.SubText, Font = Ui.F(9f), AutoEllipsis = true };
+            copy = new PushButton { Primary = true, Text = "복사", Size = new Size(90, 30), Location = new Point(458, 7), Anchor = AnchorStyles.Top | AnchorStyles.Right, Enabled = false };
             copy.Click += delegate { try { Clipboard.SetText(result.Replace("\n", "\r\n")); status.Text = "복사했어요."; } catch { status.Text = "다른 프로그램이 클립보드를 쓰는 중이에요. 다시 눌러 주세요."; } };
             bot.Controls.AddRange(new Control[] { status, copy });
             Controls.Add(split); Controls.Add(bot); Controls.Add(top);
-            typing.Tick += delegate { typing.Stop(); Go(); };
+            Ui.Dress(this); typing.Tick += delegate { typing.Stop(); Go(); };
             src.TextChanged += delegate { if (!quiet) { typing.Stop(); typing.Start(); } };
             from.SelectedIndexChanged += delegate { if (!quiet) { AutoTarget(); Go(); } };
             to.SelectionChangeCommitted += delegate { if (Source() == "ko" && Lingo.Langs[to.SelectedIndex][0] != "ko") { Settings.Current.LingoKoreanTo = Lingo.Langs[to.SelectedIndex][0]; Settings.Save(); } Go(); }; // 한국어를 무엇으로 옮길지는 기억
             Deactivate += delegate { if (!pin.Checked) Close(); };
             FormClosed += delegate { run++; typing.Dispose(); LingoEngine.Abort(); };
         }
-        static TextBox Box(bool ro) { return new TextBox { Multiline = true, ReadOnly = ro, BorderStyle = BorderStyle.None, BackColor = Ui.Card, ForeColor = Ui.Text, Dock = DockStyle.Fill, ScrollBars = ScrollBars.Vertical, Font = new Font("Segoe UI", ro ? 11f : 10f), MaxLength = Max }; }
-        static Panel Frame(Control c) { var p = new Panel { Dock = DockStyle.Fill, BackColor = Ui.Card, Padding = new Padding(10, 8, 4, 8), Margin = new Padding(0, 0, 0, 8) }; p.Controls.Add(c); p.Paint += (s, e) => { using (var q = new Pen(Ui.Border)) e.Graphics.DrawRectangle(q, 0, 0, p.Width - 1, p.Height - 1); }; p.Resize += delegate { p.Invalidate(); }; return p; }
+        static TextBox Box(bool ro) { return new TextBox { Multiline = true, ReadOnly = ro, BorderStyle = BorderStyle.None, BackColor = Ui.Card, ForeColor = Ui.Text, Dock = DockStyle.Fill, ScrollBars = ScrollBars.Vertical, Font = Ui.F(ro ? 11f : 10f), MaxLength = Max }; }
+        static Panel Frame(Control c) { var p = new Panel { Dock = DockStyle.Fill, BackColor = Ui.Card, Padding = new Padding(10, 8, 4, 8), Margin = new Padding(0, 0, 0, 8) }; p.Controls.Add(c); p.Paint += (s, e) => { var g = e.Graphics; g.Clear(Ui.Window); g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias; using (var r = Ui.RoundRect(new RectangleF(0, 0, p.Width - 1, p.Height - 1), 10)) using (var b = new SolidBrush(Ui.Card)) using (var q = new Pen(Ui.Border)) { g.FillPath(b, r); g.DrawPath(q, r); } }; p.Resize += delegate { p.Invalidate(); }; return p; }
         protected override void OnKeyDown(KeyEventArgs e)
         {
             if (e.KeyCode == Keys.Escape) { Close(); return; }

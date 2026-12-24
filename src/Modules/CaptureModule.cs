@@ -68,7 +68,7 @@ namespace SGCtoys
         Rectangle sel = Rectangle.Empty;   // 클라이언트 좌표
         Rectangle hover = Rectangle.Empty; // 마우스 아래 창
         Point mouse;
-        readonly Font labelFont = new Font("Segoe UI", 9f);
+        readonly Font labelFont = Ui.F(9f);
         readonly Action<Rectangle> picked; // 있으면 복사하지 않고 고른 영역(화면 좌표)만 알려 준다 (RecDeck). 한 모니터 안으로 제한
 
         public CaptureOverlay(Action<Rectangle> picked = null)

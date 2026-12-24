@@ -33,7 +33,7 @@ namespace SGCtoys
             Enabled = on;
             if (on)
             {
-                var menu = new ContextMenuStrip();
+                var menu = new SoftMenu();
                 menu.Items.Add("소리 설정 열기", null, delegate { Apps.Run("ms-settings:sound"); });
                 menu.Items.Add("Windows 볼륨 믹서 열기", null, delegate { Apps.Run("ms-settings:apps-volume"); });
                 menu.Items.Add(new ToolStripSeparator());
@@ -108,7 +108,7 @@ namespace SGCtoys
         Font nameFont, smallFont, iconFont, valueFont;
         Row dragging, hover;
         readonly Timer tick = new Timer { Interval = 33 };
-        int refreshCounter;
+        int refreshCounter; readonly Backdrop back = new Backdrop();
 
         public MixerFlyout()
         {
@@ -147,7 +147,7 @@ namespace SGCtoys
             Native.DwmSetWindowAttribute(Handle, 33, ref round, 4);
             int border = ColorTranslator.ToWin32(theme.Border);
             Native.DwmSetWindowAttribute(Handle, 34, ref border, 4);
-            Reload(true);
+            var wa = Screen.PrimaryScreen.WorkingArea; int side = (int)((Wd + 24) * s); back.Take(new Rectangle(wa.Right - side, wa.Top, side, wa.Height), s); Reload(true);
             Show();
             Win.Activate(Handle);
             tick.Start();
@@ -165,7 +165,7 @@ namespace SGCtoys
 
         protected override void OnDeactivate(EventArgs e) { base.OnDeactivate(e); if (!menuOpen) Close(); }
         protected override void OnKeyDown(KeyEventArgs e) { if (e.KeyCode == Keys.Escape) Close(); base.OnKeyDown(e); }
-        protected override void OnFormClosed(FormClosedEventArgs e) { tick.Stop(); base.OnFormClosed(e); }
+        protected override void OnFormClosed(FormClosedEventArgs e) { tick.Stop(); back.Dispose(); base.OnFormClosed(e); }
 
         // 앱 목록을 다시 읽고, 앱이 생기거나 없어졌으면 창 크기를 다시 맞춘다
         void Reload(bool force)
@@ -255,7 +255,7 @@ namespace SGCtoys
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics;
-            g.Clear(theme.Background);
+            back.Paint(g, Bounds, theme);
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
             Color sub = Blend(theme.Text, theme.Background, 0.4f);
@@ -413,7 +413,7 @@ namespace SGCtoys
 
         void ShowDeviceMenu(Row r)
         {
-            var menu = new ContextMenuStrip();
+            var menu = new SoftMenu();
             foreach (var d in devices)
             {
                 var dev = d;
@@ -427,7 +427,7 @@ namespace SGCtoys
         void ShowAppMenu(Row r, Point at)
         {
             var app = r.App;
-            var menu = new ContextMenuStrip();
+            var menu = new SoftMenu();
             menu.Items.Add(new ToolStripMenuItem(app.Name) { Enabled = false });
             menu.Items.Add(new ToolStripSeparator());
             if (AppRouting.Available)

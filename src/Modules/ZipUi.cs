@@ -106,15 +106,15 @@ namespace SGCtoys
         ZipProgress(string what, bool owned)
         {
             AutoScaleDimensions = new SizeF(96, 96); AutoScaleMode = AutoScaleMode.Dpi;
-            Text = what + " - ZipDeck"; Font = new Font("Segoe UI", 10f); BackColor = Ui.Window; Icon = Ui.MakeAppIcon(true, 32);
+            Text = what + " - ZipDeck"; Font = Ui.F(10f); BackColor = Ui.Window; Icon = Ui.MakeAppIcon(true, 32);
             FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; ShowInTaskbar = !owned;
             StartPosition = owned ? FormStartPosition.CenterParent : FormStartPosition.CenterScreen; ClientSize = new Size(460, 150);
-            title = new Label { Location = new Point(18, 14), Size = new Size(424, 22), AutoEllipsis = true, Font = new Font("Segoe UI Semibold", 10.5f), ForeColor = Ui.Text, UseMnemonic = false };
+            title = new Label { Location = new Point(18, 14), Size = new Size(424, 22), AutoEllipsis = true, Font = Ui.F(10.5f, true), ForeColor = Ui.Text, UseMnemonic = false };
             bar = new ProgressBar { Location = new Point(18, 44), Size = new Size(424, 14), Maximum = 1000 };
-            file = new Label { Location = new Point(18, 66), Size = new Size(424, 20), AutoEllipsis = true, Font = new Font("Segoe UI", 9f), ForeColor = Ui.SubText, UseMnemonic = false };
-            var c = new Button { Text = "취소", Location = new Point(352, 104), Size = new Size(90, 30), FlatStyle = FlatStyle.System };
+            file = new Label { Location = new Point(18, 66), Size = new Size(424, 20), AutoEllipsis = true, Font = Ui.F(9f), ForeColor = Ui.SubText, UseMnemonic = false };
+            var c = new PushButton { Text = "취소", Location = new Point(352, 104), Size = new Size(90, 30) };
             c.Click += delegate { job.Cancel = true; c.Enabled = false; file.Text = "멈추는 중…"; };
-            Controls.AddRange(new Control[] { title, bar, file, c }); CancelButton = c;
+            Controls.AddRange(new Control[] { title, bar, file, c }); CancelButton = c; Ui.Dress(this);
             job.Progress = (f, p) => { curFile = f; cur = p; };
             job.AskPassword = (f, wrong) => Ask(() => ZipPassword.Ask(this, Path.GetFileName(f), wrong));
             job.AskConflict = p => { if (all == null) { ZipConflict r = ZipConflict.Skip; bool every = false; Ask<object>(() => { r = ZipConflictDialog.Ask(this, p, out every, job); return null; }); if (!every) return r; all = r; } return all.Value; };
@@ -139,14 +139,14 @@ namespace SGCtoys
         ZipPassword(string name, bool wrong)
         {
             AutoScaleDimensions = new SizeF(96, 96); AutoScaleMode = AutoScaleMode.Dpi;
-            Text = "암호 입력"; Font = new Font("Segoe UI", 10f); BackColor = Ui.Window; FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = MinimizeBox = false; ShowInTaskbar = false;
+            Text = "암호 입력"; Font = Ui.F(10f); BackColor = Ui.Window; FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = MinimizeBox = false; ShowInTaskbar = false;
             StartPosition = FormStartPosition.CenterParent; ClientSize = new Size(380, 142);
-            var l = new Label { Text = wrong ? "암호가 맞지 않아요. 다시 입력해 주세요." : name + "에 암호가 걸려 있어요.", Location = new Point(16, 14), Size = new Size(348, 22), AutoEllipsis = true, UseMnemonic = false, ForeColor = wrong ? Color.FromArgb(0xC4, 0x2B, 0x1C) : Ui.Text };
+            var l = new Label { Text = wrong ? "암호가 맞지 않아요. 다시 입력해 주세요." : name + "에 암호가 걸려 있어요.", Location = new Point(16, 14), Size = new Size(348, 22), AutoEllipsis = true, UseMnemonic = false, ForeColor = wrong ? Ui.Danger : Ui.Text };
             box = new TextBox { Location = new Point(16, 42), Width = 348, UseSystemPasswordChar = true };
             var show = new CheckBox { Text = "암호 보기", Location = new Point(16, 74), AutoSize = true }; show.CheckedChanged += delegate { box.UseSystemPasswordChar = !show.Checked; };
-            var ok = new Button { Text = "확인", Location = new Point(188, 100), Size = new Size(84, 30), DialogResult = DialogResult.OK, FlatStyle = FlatStyle.System };
-            var no = new Button { Text = "취소", Location = new Point(280, 100), Size = new Size(84, 30), DialogResult = DialogResult.Cancel, FlatStyle = FlatStyle.System };
-            Controls.AddRange(new Control[] { box, show, ok, no, l }); AcceptButton = ok; CancelButton = no;
+            var ok = new PushButton { Primary = true, Text = "확인", Location = new Point(188, 100), Size = new Size(84, 30), DialogResult = DialogResult.OK };
+            var no = new PushButton { Text = "취소", Location = new Point(280, 100), Size = new Size(84, 30), DialogResult = DialogResult.Cancel };
+            Controls.AddRange(new Control[] { box, show, ok, no, l }); AcceptButton = ok; CancelButton = no; Ui.Dress(this);
         }
     }
 
@@ -161,17 +161,17 @@ namespace SGCtoys
         ZipConflictDialog(string path)
         {
             AutoScaleDimensions = new SizeF(96, 96); AutoScaleMode = AutoScaleMode.Dpi;
-            Text = "같은 이름의 파일이 있어요"; Font = new Font("Segoe UI", 10f); BackColor = Ui.Window; FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = MinimizeBox = false; ShowInTaskbar = false;
+            Text = "같은 이름의 파일이 있어요"; Font = Ui.F(10f); BackColor = Ui.Window; FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = MinimizeBox = false; ShowInTaskbar = false;
             StartPosition = FormStartPosition.CenterParent; ClientSize = new Size(440, 136);
             Controls.Add(new Label { Text = Path.GetFileName(path), Location = new Point(16, 16), Size = new Size(408, 22), AutoEllipsis = true, UseMnemonic = false });
             box = new CheckBox { Text = "나머지도 똑같이", Location = new Point(16, 46), AutoSize = true, Checked = true }; Controls.Add(box);
             int x = 16;
             foreach (var o in new[] { new { T = "둘 다 보관", R = ZipConflict.KeepBoth }, new { T = "덮어쓰기", R = ZipConflict.Overwrite }, new { T = "건너뛰기", R = ZipConflict.Skip } })
             {
-                var v = o.R; var b = new Button { Text = o.T, Location = new Point(x, 88), Size = new Size(96, 30), FlatStyle = FlatStyle.System };
+                var v = o.R; var b = new PushButton { Primary = o.R == ZipConflict.KeepBoth, Text = o.T, Location = new Point(x, 88), Size = new Size(96, 30) };
                 b.Click += delegate { r = v; chosen = true; Close(); }; Controls.Add(b); x += 104; if (v == ZipConflict.KeepBoth) AcceptButton = b;
             }
-            var c = new Button { Text = "취소", Location = new Point(x, 88), Size = new Size(96, 30), FlatStyle = FlatStyle.System, DialogResult = DialogResult.Cancel }; Controls.Add(c); CancelButton = c;
+            var c = new PushButton { Text = "취소", Location = new Point(x, 88), Size = new Size(96, 30), DialogResult = DialogResult.Cancel }; Controls.Add(c); CancelButton = c; Ui.Dress(this);
         }
     }
 
@@ -218,7 +218,7 @@ namespace SGCtoys
         {
             this.file = file;
             AutoScaleDimensions = new SizeF(96, 96); AutoScaleMode = AutoScaleMode.Dpi;
-            Text = Path.GetFileName(file) + " - ZipDeck"; try { string x = Path.GetExtension(file).TrimStart('.').ToLowerInvariant(); string ic = ZipShell.IconFile(x); Icon = new Icon(File.Exists(ic) ? ic : ZipShell.IconFile("zip")); } catch { Icon = Ui.MakeAppIcon(true, 32); } Font = new Font("Segoe UI", 10f); BackColor = Ui.Window;
+            Text = Path.GetFileName(file) + " - ZipDeck"; try { string x = Path.GetExtension(file).TrimStart('.').ToLowerInvariant(); string ic = ZipShell.IconFile(x); Icon = new Icon(File.Exists(ic) ? ic : ZipShell.IconFile("zip")); } catch { Icon = Ui.MakeAppIcon(true, 32); } Font = Ui.F(10f); BackColor = Ui.Window;
             ClientSize = new Size(860, 540); MinimumSize = new Size(520, 320); StartPosition = FormStartPosition.CenterScreen; KeyPreview = true;
             var top = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 48, Padding = new Padding(10, 8, 10, 4), WrapContents = false };
             Act(top, "알아서 풀기", () => { if (ZipTasks.Extract(new[] { file }, "smart", null, password, charset)) Close(); });
@@ -249,12 +249,12 @@ namespace SGCtoys
                 e.Handled = e.SuppressKeyPress = true;
             };
             FormClosed += delegate { if (temp != null) try { Directory.Delete(temp, true); } catch { } }; // 아직 열려 있는 파일은 남고, 하루 뒤 정리
-            Shown += delegate { Activate(); CleanOld(); Load2(); };
+            Ui.Dress(this); Shown += delegate { Activate(); CleanOld(); Load2(); };
         }
 
         void Act(Control bar, string text, Action a)
         {
-            var b = new Button { Text = text, AutoSize = true, Height = 30, FlatStyle = FlatStyle.System, Enabled = false, Margin = new Padding(0, 0, 8, 0) };
+            var b = new PushButton { Primary = actions.Count == 0, Text = text, AutoSize = true, Height = 30, Enabled = false, Margin = new Padding(0, 0, 8, 0) };
             b.Click += delegate { a(); }; bar.Controls.Add(b); actions.Add(b);
         }
 

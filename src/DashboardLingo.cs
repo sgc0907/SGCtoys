@@ -11,14 +11,14 @@ namespace SGCtoys
         {
             var page = NewPage("LingoDeck", "글을 고르고 Ctrl+C를 두 번 누르면 번역해요. 글은 PC 밖으로 나가지 않아요");
             page.Controls.Add(ModuleCard("\uE8C1", "LingoDeck 사용", "끄면 Ctrl+C 두 번에 반응하지 않고, 번역 모델도 메모리에서 내려가요.", () => Settings.Current.LingoEnabled, v => Settings.Current.LingoEnabled = v));
-            var open = new Button { Text = "번역 창 열기", AutoSize = true, FlatStyle = FlatStyle.System }; open.Click += delegate { app.Lingo.Show(""); };
+            var open = new PushButton { Text = "번역 창 열기", AutoSize = true }; open.Click += delegate { app.Lingo.Show(""); };
             var ko = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 130 }; foreach (var l in Lingo.Langs) if (l[0] != "ko") ko.Items.Add(l[1]);
             ko.SelectedIndex = Math.Max(0, Lingo.Index(Settings.Current.LingoKoreanTo) - 1); ko.SelectionChangeCommitted += delegate { Settings.Current.LingoKoreanTo = Lingo.Langs[ko.SelectedIndex + 1][0]; Settings.Save(); };
             var min = new NumericUpDown { Minimum = 1, Maximum = 60, Width = 70, Value = Math.Max(1, Math.Min(60, Settings.Current.LingoIdleMinutes)) }; min.ValueChanged += delegate { Settings.Current.LingoIdleMinutes = (int)min.Value; Settings.Save(); };
             string m = LingoEngine.Model; Button get = null; // 모델이 없는 PC(새로 설치한 PC)에서만 받기 버튼
             if (m == null)
             {
-                get = new Button { Text = "모델 받기 (4GB)", AutoSize = true, FlatStyle = FlatStyle.System }; var b = get; var t = new Timer { Interval = 300 }; b.Disposed += delegate { t.Dispose(); };
+                get = new PushButton { Text = "모델 받기 (4GB)", AutoSize = true }; var b = get; var t = new Timer { Interval = 300 }; b.Disposed += delegate { t.Dispose(); };
                 t.Tick += delegate { b.Text = LingoFetch.Status; if (!LingoFetch.Running) t.Stop(); }; b.Click += delegate { if (LingoFetch.Running) { LingoFetch.Cancel(); return; } if (LingoEngine.Ready) return; LingoFetch.Start(delegate { }); t.Start(); }; if (LingoFetch.Running) t.Start();
             }
             page.Controls.Add(new Card()

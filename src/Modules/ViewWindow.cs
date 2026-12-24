@@ -22,7 +22,7 @@ namespace SGCtoys
 
         public ViewWindow(string file)
         {
-            using (var g = CreateGraphics()) s = g.DpiX / 96f; icon = new Font(Ui.IconFontName, 16 * s, GraphicsUnit.Pixel); text = new Font("Segoe UI", 13 * s, GraphicsUnit.Pixel); small = new Font("Segoe UI", 12 * s, GraphicsUnit.Pixel);
+            using (var g = CreateGraphics()) s = g.DpiX / 96f; icon = new Font(Ui.IconFontName, 16 * s, GraphicsUnit.Pixel); text = new Font(Ui.FontName, 13 * s, GraphicsUnit.Pixel); small = new Font(Ui.FontName, 12 * s, GraphicsUnit.Pixel);
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true); BackColor = Back; Text = "ViewDeck"; Icon = Ui.MakeAppIcon(true, 32); KeyPreview = true; AllowDrop = true; MinimumSize = new Size((int)(460 * s), (int)(300 * s)); StartPosition = FormStartPosition.Manual;
             Place(); int dark = 1; Native.DwmSetWindowAttribute(Handle, 20, ref dark, 4); loader = new ViewLoader(p => { try { BeginInvoke((Action)(() => { if (string.Equals(p.Path, path, StringComparison.OrdinalIgnoreCase) && pic == null) Shown2(p); })); } catch (InvalidOperationException) { } }); loader.Before = saver.WaitFor;
             sharpen.Tick += delegate { sharpen.Stop(); Invalidate(); }; anim.Tick += delegate { if (pic != null && pic.Anim != null) { pic.Anim.Next(); anim.Interval = pic.Anim.Delay; Invalidate(View); } }; toastTimer.Tick += delegate { toastTimer.Stop(); toast = null; Invalidate(); }; saveTimer.Tick += delegate { Flush(); }; slide.Tick += delegate { if (pic != null) Go(1); };
@@ -166,10 +166,11 @@ namespace SGCtoys
             new Btn { Glyph = "\uE74D", Tip = "휴지통으로 (Delete)", Do = Trash, Gap = true }, new Btn { Glyph = "\uE740", Tip = "전체 화면 (Enter)", Do = Full } }); } }
         Point Mid { get { return new Point(View.Width / 2, View.Height / 2); } }
         Rectangle BtnAt(int i) { int z = (int)(36 * s), total = 0, x = 0; for (int k = 0; k < Btns.Length; k++) { if (Btns[k].Gap) total += (int)(14 * s); if (k == i) x = total; total += z; } return new Rectangle((ClientSize.Width - total) / 2 + x, ClientSize.Height - BarH + (BarH - z) / 2, z, z); }
+        Pressing touch; Pressing Touch { get { return touch ?? (touch = new Pressing(this, () => Invalidate(new Rectangle(0, ClientSize.Height - BarH, ClientSize.Width, BarH)))); } }
         void Bar(Graphics g)
         {
             var r = new Rectangle(0, ClientSize.Height - BarH, ClientSize.Width, BarH); using (var b = new SolidBrush(BarColor)) g.FillRectangle(b, r); g.SmoothingMode = SmoothingMode.AntiAlias;
-            for (int i = 0; i < Btns.Length; i++) { var q = BtnAt(i); if (hot == i) using (var pth = Ui.RoundRect(q, 5 * s)) using (var b = new SolidBrush(Color.FromArgb(0x42, 0x42, 0x42))) g.FillPath(b, pth); TextRenderer.DrawText(g, Btns[i].Glyph, icon, q, Fg, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding); }
+            for (int i = 0; i < Btns.Length; i++) { var q = BtnAt(i); float px = Touch.At(i); if (hot == i || px > 0) using (var pth = Ui.RoundRect(Pressing.Shrink(q, px, s), 6 * s)) using (var b = new SolidBrush(Ui.Mix(Color.FromArgb(0x42, 0x42, 0x42), Color.FromArgb(0x5C, 0x5C, 0x5C), px))) g.FillPath(b, pth); TextRenderer.DrawText(g, Btns[i].Glyph, icon, q, Fg, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding); }
             int side = BtnAt(0).X - (int)(20 * s); if (side < 80 * s || pic == null || pic.W == 0) return; var f = TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;
             TextRenderer.DrawText(g, (at >= 0 ? at + 1 + " / " + files.Count + "   " : "") + Math.Round(zoom * 100) + "%", small, new Rectangle((int)(14 * s), r.Y, side, BarH), Dim, f);
             string sz = pic.Size < 1 << 20 ? pic.Size / 1024 + "KB" : (pic.Size / 1048576.0).ToString("0.0") + "MB"; TextRenderer.DrawText(g, pic.W + " × " + pic.H + "   " + sz + "   " + pic.Format, small, new Rectangle(ClientSize.Width - side - (int)(14 * s), r.Y, side, BarH), Dim, f | TextFormatFlags.Right);
@@ -216,20 +217,20 @@ namespace SGCtoys
         protected override void OnMouseDown(MouseEventArgs e)
         {
             if (e.Button == MouseButtons.XButton1) { Go(-1); return; } if (e.Button == MouseButtons.XButton2) { Go(1); return; } if (e.Button == MouseButtons.Right && !OnBar(e.Location)) { Menu2(e.Location); return; } if (e.Button != MouseButtons.Left) return;
-            int h = Hit(e.Location); if (h >= 0) { Btns[h].Do(); return; } if (OnBar(e.Location) || !Bigger) return; dragging = true; drag = e.Location; dragCenter = center; Cursor = Cursors.SizeAll;
+            int h = Hit(e.Location); if (h >= 0) { Touch.Down(h); return; } if (OnBar(e.Location) || !Bigger) return; dragging = true; drag = e.Location; dragCenter = center; Cursor = Cursors.SizeAll;
         }
         protected override void OnMouseMove(MouseEventArgs e)
         {
             if (dragging) { center = new PointF((float)(dragCenter.X - (e.X - drag.X) / zoom), (float)(dragCenter.Y - (e.Y - drag.Y) / zoom)); Clamp(); Invalidate(View); return; }
             if (full) { bool b = e.Y >= ClientSize.Height - BarH * 2; if (b != barOn) { barOn = b; Invalidate(); } }
-            int h = Hit(e.Location); if (h != hot) { hot = h; tip.SetToolTip(this, h < 0 ? null : Btns[h].Tip); Cursor = h >= 0 ? Cursors.Hand : Cursors.Default; Invalidate(new Rectangle(0, ClientSize.Height - BarH, ClientSize.Width, BarH)); }
+            int h = Hit(e.Location); Touch.Move(h); if (h != hot) { hot = h; tip.SetToolTip(this, h < 0 ? null : Btns[h].Tip); Cursor = h >= 0 ? Cursors.Hand : Cursors.Default; Invalidate(new Rectangle(0, ClientSize.Height - BarH, ClientSize.Width, BarH)); }
         }
-        protected override void OnMouseUp(MouseEventArgs e) { if (dragging) { dragging = false; Cursor = Cursors.Default; } }
+        protected override void OnMouseUp(MouseEventArgs e) { if (dragging) { dragging = false; Cursor = Cursors.Default; } int h = Hit(e.Location); if (e.Button == MouseButtons.Left && Touch.Up(h) && h >= 0) Btns[h].Do(); }
         protected override void OnMouseLeave(EventArgs e) { if (hot >= 0) { hot = -1; Invalidate(); } }
         protected override void OnMouseDoubleClick(MouseEventArgs e) { if (e.Button != MouseButtons.Left || OnBar(e.Location)) return; dragging = false; if (full) Full(); else WindowState = WindowState == FormWindowState.Maximized ? FormWindowState.Normal : FormWindowState.Maximized; }
         void Menu2(Point p)
         {
-            var m = new ContextMenuStrip(); Action<string, string, Action> a = (t, k, d) => { var i = new ToolStripMenuItem(t, null, delegate { d(); }) { ShortcutKeyDisplayString = k }; m.Items.Add(i); };
+            var m = new SoftMenu(); Action<string, string, Action> a = (t, k, d) => { var i = new ToolStripMenuItem(t, null, delegate { d(); }) { ShortcutKeyDisplayString = k }; m.Items.Add(i); };
             a("오른쪽으로 90도 돌려 저장", "R", () => Turn(1)); a("왼쪽으로 90도 돌려 저장", "L", () => Turn(3)); m.Items.Add("-"); a("창에 맞춤", "0", () => { Fit(); shown = null; Invalidate(); }); a("원래 크기", "1", () => ZoomTo(1, Mid)); a("전체 화면", "Enter", Full); a(slide.Enabled ? "슬라이드 쇼 멈추기" : "슬라이드 쇼", "S", Slide); a(info ? "사진 정보 숨기기" : "사진 정보 보이기", "I", () => { info = !info; Invalidate(); });
             m.Items.Add("-"); a("복사", "Ctrl+C", CopyIt); a("폴더 열기", "Ctrl+E", Folder); a("다른 그림 열기…", "Ctrl+O", OpenDialog); m.Items.Add("-"); a("휴지통으로", "Delete", Trash); m.Closed += delegate { BeginInvoke((Action)(() => m.Dispose())); }; m.Show(this, p);
         }

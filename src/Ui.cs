@@ -7,18 +7,8 @@ using System.Windows.Forms;
 
 namespace SGCtoys
 {
-    static class Ui
+    static partial class Ui
     {
-        public static readonly Color Accent = Color.FromArgb(0x00, 0x5F, 0xB8);
-        public static readonly Color AccentOnDark = Color.FromArgb(0x4C, 0xC2, 0xFF);
-        public static readonly Color Window = Color.FromArgb(0xF3, 0xF3, 0xF3);
-        public static readonly Color Card = Color.White;
-        public static readonly Color Border = Color.FromArgb(0xE5, 0xE5, 0xE5);
-        public static readonly Color Text = Color.FromArgb(0x1A, 0x1A, 0x1A);
-        public static readonly Color SubText = Color.FromArgb(0x60, 0x60, 0x60);
-        public static readonly Color NavHover = Color.FromArgb(0xEA, 0xEA, 0xEA);
-        public static readonly Color NavSelected = Color.FromArgb(0xE3, 0xE3, 0xE3);
-
         static string iconFontName;
         public static string IconFontName
         {
@@ -97,7 +87,7 @@ namespace SGCtoys
             float inset = big * 0.06f; // 옆 아이콘과 붙어 보이지 않게 약간의 여백
             using (var g = Graphics.FromImage(bmp))
             using (var f = new Font("Segoe UI", big * 0.62f, FontStyle.Bold, GraphicsUnit.Pixel))
-            using (var b = new SolidBrush(active ? Accent : Color.FromArgb(120, 120, 120)))
+            using (var b = new SolidBrush(active ? Brand : Color.FromArgb(120, 120, 120)))
             using (var path = RoundRect(new RectangleF(inset, inset, big - inset * 2, big - inset * 2), big / 5f))
             {
                 g.SmoothingMode = SmoothingMode.AntiAlias;
@@ -122,7 +112,7 @@ namespace SGCtoys
             int big = size * ss;
             var bmp = new Bitmap(big, big);
             using (var g = Graphics.FromImage(bmp))
-            using (var bg = new SolidBrush(active ? Accent : Color.FromArgb(120, 120, 120)))
+            using (var bg = new SolidBrush(active ? Brand : Color.FromArgb(120, 120, 120)))
             using (var path = RoundRect(new RectangleF(0, 0, big, big), big * 0.22f))
             {
                 g.SmoothingMode = SmoothingMode.AntiAlias;
@@ -240,7 +230,7 @@ namespace SGCtoys
                      ControlStyles.UserPaint | ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor, true);
             Size = new Size(86, 24);
             Cursor = Cursors.Hand;
-            Font = new Font("Segoe UI", 9.5f);
+            Font = Ui.F(9.5f);
             BackColor = Color.Transparent;
             TabStop = true;
         }
@@ -251,7 +241,7 @@ namespace SGCtoys
             set
             {
                 if (isOn == value) return;
-                isOn = value;
+                isOn = value; Aim(false);
                 Invalidate();
                 var h = CheckedChanged;
                 if (h != null) h(this, EventArgs.Empty);
@@ -259,42 +249,30 @@ namespace SGCtoys
         }
 
         // 이벤트 없이 상태만 맞출 때 (설정 동기화용)
-        public void SetSilently(bool on) { isOn = on; Invalidate(); }
+        public void SetSilently(bool on) { isOn = on; Aim(!Visible || !IsHandleCreated); }
 
-        protected override void OnClick(EventArgs e) { base.OnClick(e); Focus(); Checked = !Checked; }
+        // 손잡이는 스프링으로 따라가고, 누르고 있는 동안 살짝 늘어난다. 실행은 뗄 때
+        readonly Spring at = new Spring(), push = new Spring(); Motion move; bool ready;
+        void Aim(bool jump) { at.T = isOn ? 1 : 0; if (jump || !ready) at.Set(at.T); if (move == null) move = new Motion(this, dt => { at.Step(dt, .22f, .004f); push.Step(dt, push.T > 0 ? .10f : .24f, .01f); Invalidate(); return !(at.Still && push.Still); }); move.Go(); Invalidate(); }
+        protected override void OnMouseDown(MouseEventArgs e) { base.OnMouseDown(e); if (e.Button == MouseButtons.Left) { push.T = 1; Aim(false); } }
+        protected override void OnMouseUp(MouseEventArgs e) { push.T = 0; Aim(false); base.OnMouseUp(e); }
+        protected override void OnMouseMove(MouseEventArgs e) { base.OnMouseMove(e); if (e.Button != MouseButtons.Left) return; float t = ClientRectangle.Contains(e.Location) ? 1 : 0; if (t != push.T) { push.T = t; Aim(false); } }
+        protected override void OnClick(EventArgs e) { var p = PointToClient(MousePosition); base.OnClick(e); Focus(); if (MouseButtons == MouseButtons.None && ClientRectangle.Contains(p)) Checked = !Checked; }
 
         protected override void OnKeyDown(KeyEventArgs e)
         {
             base.OnKeyDown(e);
-            if (e.KeyCode == Keys.Space) Checked = !Checked;
+            if (e.KeyCode == Keys.Space || e.KeyCode == Keys.Enter) Checked = !Checked;
         }
 
         protected override void OnPaint(PaintEventArgs e)
         {
-            var g = e.Graphics;
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            float h = 20, w = 40;
-            float x = Width - w - 1, y = (Height - h) / 2f;
-            var track = new RectangleF(x, y, w, h);
-
-            TextRenderer.DrawText(g, isOn ? "켬" : "끔", Font, new Rectangle(0, 0, (int)x - 8, Height),
-                Ui.Text, TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
-
-            if (isOn)
-            {
-                using (var b = new SolidBrush(Ui.Accent)) Ui.FillPill(g, b, track);
-                using (var b = new SolidBrush(Color.White)) g.FillEllipse(b, track.Right - 16, y + 4, 12, 12);
-            }
-            else
-            {
-                using (var p = Ui.RoundRect(track, h / 2))
-                using (var pen = new Pen(Color.FromArgb(0x80, 0x80, 0x80), 1f))
-                    g.DrawPath(pen, p);
-                using (var b = new SolidBrush(Color.FromArgb(0x5A, 0x5A, 0x5A))) g.FillEllipse(b, x + 5, y + 5, 10, 10);
-            }
-            if (Focused && ShowFocusCues)
-                using (var pen = new Pen(Ui.Text) { DashStyle = DashStyle.Dot })
-                    g.DrawRectangle(pen, x - 2, y - 2, w + 3, h + 3);
+            var g = e.Graphics; ready = true; g.SmoothingMode = SmoothingMode.AntiAlias; float h = 20, w = 40, x = Width - w - 1, y = (Height - h) / 2f, t = at.X; var track = new RectangleF(x, y, w, h);
+            TextRenderer.DrawText(g, isOn ? "켬" : "끔", Font, new Rectangle(0, 0, (int)x - 8, Height), Ui.SubText, TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
+            using (var b = new SolidBrush(Ui.Mix(Ui.Card, Ui.Accent, t))) Ui.FillPill(g, b, track);
+            if (t < 1) { var r = track; r.Inflate(-.5f, -.5f); using (var p = Ui.RoundRect(r, r.Height / 2)) using (var pen = new Pen(Ui.Mix(Ui.Mix(Ui.SubText, Ui.Card, .2f), Ui.Accent, t))) g.DrawPath(pen, p); }
+            float d = 10 + 2 * t + 1.5f * push.X, wide = d + 4 * push.X, cx = x + 10 + (w - 20) * t + (t < .5f ? 1 : -1) * 2 * push.X; using (var b = new SolidBrush(Ui.Mix(Ui.SubText, Ui.OnAccent, t))) Ui.FillPill(g, b, new RectangleF(cx - wide / 2, y + (h - d) / 2, wide, d));
+            if (Focused && ShowFocusCues) using (var p = Ui.RoundRect(new RectangleF(x - 3, y - 3, w + 5, h + 5), h / 2 + 2)) using (var pen = new Pen(Ui.Text, 1.6f)) g.DrawPath(pen, p);
         }
 
         protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }

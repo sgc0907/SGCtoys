@@ -12,9 +12,9 @@ namespace SGCtoys
         Control BuildRecord()
         {
             var page = NewPage("RecDeck", "화면을 골라 mp4로 녹화해요. 워터마크나 시간 제한이 없어요");
-            page.Controls.Add(ModuleCard("\uE714", "RecDeck 사용", "단축키를 누르고 영역을 끌거나 창을 클릭하면 바로 녹화해요. 다시 누르면 저장돼요.", () => Settings.Current.RecordEnabled, v => Settings.Current.RecordEnabled = v));
+            page.Controls.Add(ModuleCard("\uE7C8", "RecDeck 사용", "단축키를 누르고 영역을 끌거나 창을 클릭하면 바로 녹화해요. 다시 누르면 저장돼요.", () => Settings.Current.RecordEnabled, v => Settings.Current.RecordEnabled = v));
 
-            var box = new ShortcutCaptureBox { Width = 150, Font = BodyFont }; var note = new Label { AutoSize = true, Font = SmallFont, ForeColor = Ui.SubText, Margin = new Padding(12, 0, 0, 6) };
+            var box = new ShortcutCaptureBox { Width = 150, Font = BodyFont }; var note = new Label { AutoSize = true, Font = SmallFont, ForeColor = Ui.SubText, Margin = new Padding(3, 0, 0, 6) };
             Action show = () => box.Text = Settings.Current.RecordHotkey.Length == 0 ? "꺼짐" : Settings.Current.RecordHotkey;
             Action<string> set = v =>
             {
@@ -35,7 +35,7 @@ namespace SGCtoys
                 .Add(Row("마우스 포인터 보이기", "끄면 영상에 마우스가 찍히지 않아요.", BoundToggle(() => Settings.Current.RecordCursor, v => Settings.Current.RecordCursor = v))).Add(Divider())
                 .Add(Row("초당 장면 수", "60이 부드럽고, 30은 파일이 작아요.", fps)));
 
-            var where = new Label { AutoSize = true, Font = SmallFont, ForeColor = Ui.SubText, Margin = new Padding(12, 0, 0, 6) };
+            var where = new Label { AutoSize = true, Font = SmallFont, ForeColor = Ui.SubText, Margin = new Padding(3, 0, 0, 6) };
             Func<string> dir = () => string.IsNullOrEmpty(Settings.Current.RecordDir) ? Recorder.DefaultDir : Settings.Current.RecordDir; Action showDir = () => where.Text = dir(); showDir();
             page.Controls.Add(new Card().Add(Row("저장 폴더", null, null)).Add(where).Add(ButtonBar(
                 "바꾸기", (Action)(() => { using (var d = new FolderBrowserDialog { SelectedPath = dir() }) if (d.ShowDialog(this) == DialogResult.OK) { Settings.Current.RecordDir = d.SelectedPath; Settings.Save(); showDir(); } }),

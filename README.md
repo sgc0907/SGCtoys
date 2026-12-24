@@ -32,6 +32,7 @@
 | SongDeck | 재생 중인 곡 표시 |
 | SnapClip · PasteDrop | F1 화면 캡처, 탐색기에 붙여넣으면 이미지 파일로 저장 |
 | RecDeck | 화면 녹화 (Shift+F1) |
+| SyncDeck | Syncthing을 켜 두고 폴더와 기기 상태를 트레이에서 보기 |
 | ZipDeck | 압축과 풀기 |
 | ViewDeck | 이미지 보기, 90도 돌려 저장 |
 | PlayDeck | 동영상 재생, 찍은 지점으로 정확히 이동, 90도 돌려 저장 |
@@ -41,6 +42,8 @@
 | Lighting | 본체 조명 제어 |
 
 앱별 볼륨, 모니터 밝기와 끄기, CPU·메모리·GPU 표시도 있어요.
+
+화면을 새로 만들 때 지킬 디자인 기준은 [docs/design.md](docs/design.md)에 있어요.
 
 ## 설정 파일 새로 올리기
 

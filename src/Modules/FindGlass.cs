@@ -9,7 +9,7 @@ using System.Threading.Tasks;
 
 namespace SGCtoys
 {
-    class GlassPane { public RectangleF R; public float Rad, Band, Bend, Keep, Rim, Shade; public Color Tint; } // Band 휘는 테두리 폭, Bend 휘는 거리, Keep 뒤 화면이 남는 비율, Rim 반짝임, Shade 그림자
+    class GlassPane { public RectangleF R; public float Rad, Band, Bend, Keep, Rim, Shade; public bool Read; public Color Tint; } // Band 휘는 테두리 폭, Bend 휘는 거리, Keep 뒤 화면이 남는 비율, Rim 반짝임, Shade 그림자, Read 작은 글자가 읽히게 밝기를 더 묶기
 
     class Glass
     {
@@ -68,7 +68,7 @@ namespace SGCtoys
                             float f = 1 - (float)Math.Sqrt(1 - t * t * .98f), m = g.Bend * f, sx = px - nx * m, sy = py - ny * m, e = m * .07f; // 가장자리로 갈수록 급하게 휜다. 빨강과 파랑은 조금 다르게 휘어 무지개 테두리가 살짝 생긴다
                             R = Get(far, qw, qh, sx / 4 - .5f, sy / 4 - .5f, 16); G = Get(far, qw, qh, sx / 4 - .5f, sy / 4 - .5f, 8); B = Get(far, qw, qh, sx / 4 - .5f, sy / 4 - .5f, 0);
                             if (t > 0) { float k = t * .85f; R += (Get(near, hw, hh, (sx - nx * e) / 2 - .5f, (sy - ny * e) / 2 - .5f, 16) - R) * k; G += (Get(near, hw, hh, sx / 2 - .5f, sy / 2 - .5f, 8) - G) * k; B += (Get(near, hw, hh, (sx + nx * e) / 2 - .5f, (sy + ny * e) / 2 - .5f, 0) - B) * k; }
-                            float l = R * .3f + G * .59f + B * .11f; R = l + (R - l) * 1.45f; G = l + (G - l) * 1.45f; B = l + (B - l) * 1.45f; float keep = g.Keep * (1 + t * .35f); R = R * keep + g.Tint.R * (1 - keep); G = G * keep + g.Tint.G * (1 - keep); B = B * keep + g.Tint.B * (1 - keep); // 색은 진하게, 밝기는 글자가 읽히는 범위로
+                            float l = R * .3f + G * .59f + B * .11f; R = l + (R - l) * 1.45f; G = l + (G - l) * 1.45f; B = l + (B - l) * 1.45f; float keep = g.Keep * (1 + t * .35f); R = R * keep + g.Tint.R * (1 - keep); G = G * keep + g.Tint.G * (1 - keep); B = B * keep + g.Tint.B * (1 - keep); if (g.Read) { l = R * .3f + G * .59f + B * .11f; float lim = g.Tint.R < 128 ? 66 : 220, over = l - lim; if (g.Tint.R < 128 ? over > 0 : over < 0) { over *= .85f; R -= over; G -= over; B -= over; } } // 색은 진하게, 밝기는 글자가 읽히는 범위로
                         }
                         if (g.Rim > 0) { float z = (-nx * .55f - ny * .84f), hi = z > 0 ? z * z : z * z * .55f, edge = 1 + d / (1.6f * s); if (edge < 0) edge = 0; float glow = t * t * t * .10f, v = (edge * (.18f + .82f * hi) + glow * (.4f + hi)) * g.Rim * 255; R += v; G += v; B += v; }
                         R = R < 0 ? 0 : R > 255 ? 255 : R; G = G < 0 ? 0 : G > 255 ? 255 : G; B = B < 0 ? 0 : B > 255 ? 255 : B; float a = cov * body; int i = y * dw + x, old = dst[i]; float inv = 1 - a; int A = (int)(a * 255 + (old >> 24 & 255) * inv + .5f), r1 = (int)(R * a + (old >> 16 & 255) * inv), g1 = (int)(G * a + (old >> 8 & 255) * inv), b1 = (int)(B * a + (old & 255) * inv); if (A > 255) A = 255; dst[i] = A << 24 | Math.Min(r1, A) << 16 | Math.Min(g1, A) << 8 | Math.Min(b1, A);

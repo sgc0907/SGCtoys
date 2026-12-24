@@ -89,7 +89,7 @@ namespace SGCtoys
         {
             this.area = area; edge = new Edge(area);
             AutoScaleDimensions = new SizeF(96, 96); AutoScaleMode = AutoScaleMode.Dpi; FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual; TopMost = true;
-            BackColor = Color.FromArgb(0x2B, 0x2B, 0x2B); Font = new Font("Segoe UI", 10f); AutoSize = true; AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            BackColor = Color.FromArgb(0x2B, 0x2B, 0x2B); Font = Ui.F(10f); AutoSize = true; AutoSizeMode = AutoSizeMode.GrowAndShrink;
             row = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Padding = new Padding(10, 6, 6, 6), BackColor = BackColor };
             text = new Label { Text = "● 준비 중…", ForeColor = Color.White, AutoSize = true, Margin = new Padding(0, 7, 10, 0) };
             stop = Btn("중지", () => onStop()); row.Controls.Add(text); row.Controls.Add(stop); Controls.Add(row);
@@ -103,8 +103,7 @@ namespace SGCtoys
         static string Clock(TimeSpan t) { return t.TotalHours >= 1 ? t.ToString(@"h\:mm\:ss") : t.ToString(@"mm\:ss"); }
         static Button Btn(string s, Action a)
         {
-            var b = new Button { Text = s, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, FlatStyle = FlatStyle.Flat, ForeColor = Color.White, BackColor = Color.FromArgb(0x45, 0x45, 0x45), Margin = new Padding(0, 0, 4, 0), Padding = new Padding(6, 1, 6, 1), TabStop = false };
-            b.FlatAppearance.BorderSize = 0; b.Click += delegate { a(); }; return b;
+var b = new PushButton { Text = s, Night = true, AutoSize = true, Font = Ui.F(9.5f), Margin = new Padding(0, 0, 4, 0), TabStop = false }; b.Click += delegate { a(); }; return b;
         }
         // 영역 바로 아래, 자리가 없으면 위, 그것도 없으면 안쪽 아래
         void Place()

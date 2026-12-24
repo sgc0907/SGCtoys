@@ -113,7 +113,7 @@ namespace SGCtoys
             if (on) MakeIcons(); if (on == Enabled) return; Enabled = on;
             if (on)
             {
-                var menu = new ContextMenuStrip();
+                var menu = new SoftMenu();
                 menu.Items.Add("작업 관리자", null, delegate { Apps.Run("taskmgr.exe"); });
                 menu.Items.Add("SGCtoys 대시보드", null, delegate { SgcApp.Instance.ShowDashboard(); });
                 menu.Items.Add(new ToolStripSeparator());
@@ -177,7 +177,7 @@ namespace SGCtoys
     class CatFlyout : Form
     {
         const int Wd = 290, RowH = 46, Pad = 14;
-        readonly OsdTheme theme = OsdTheme.Current(); float s = 1; Font font; Point last, at; double cpu; Meter.Gpu gpu; volatile bool closing;
+        readonly OsdTheme theme = OsdTheme.Current(); float s = 1; Font font; Point last, at; double cpu; Meter.Gpu gpu; volatile bool closing; readonly Backdrop back = new Backdrop();
         readonly System.Windows.Forms.Timer watch = new System.Windows.Forms.Timer { Interval = 100 };
 
         public CatFlyout(double cpu)
@@ -196,7 +196,7 @@ namespace SGCtoys
         {
             last = at = p; var h = Handle; using (var g = CreateGraphics()) s = g.DpiX / 96f; font = new Font(OsdTheme.TextFontName, 13f * s, GraphicsUnit.Pixel);
             int round = 2; Native.DwmSetWindowAttribute(h, 33, ref round, 4); int border = ColorTranslator.ToWin32(theme.Border); Native.DwmSetWindowAttribute(h, 34, ref border, 4);
-            Place(); Show(); watch.Start();
+            var wa = Screen.FromPoint(at).WorkingArea; int side = (int)((Wd + 40) * s), tall = (int)((4 * RowH + Pad + 80) * s); back.Take(Rectangle.Intersect(wa, new Rectangle(Math.Max(wa.Left, Math.Min(at.X - side / 2, wa.Right - side)), Math.Max(wa.Top, wa.Bottom - tall), side, tall)), s); Place(); Show(); watch.Start();
             new Thread(() => { while (!closing) { var g = Meter.ReadGpu(); try { BeginInvoke((Action)(() => { bool grow = g.Ok != gpu.Ok; gpu = g; if (grow) Place(); Invalidate(); })); } catch { return; } for (int i = 0; i < 10 && !closing; i++) Thread.Sleep(100); } }) { IsBackground = true, Name = "CatMeter gpu" }.Start();
         }
         void Place()
@@ -207,7 +207,7 @@ namespace SGCtoys
 
         protected override void OnPaint(PaintEventArgs e)
         {
-            var g = e.Graphics; g.Clear(theme.Background); g.SmoothingMode = SmoothingMode.AntiAlias; double u, t; Meter.Ram(out u, out t); int i = 0;
+            var g = e.Graphics; back.Paint(g, Bounds, theme); g.SmoothingMode = SmoothingMode.AntiAlias; double u, t; Meter.Ram(out u, out t); int i = 0;
             Row(g, i++, "CPU", Math.Round(cpu) + "%", cpu / 100);
             Row(g, i++, "RAM", u.ToString("0.0") + " / " + Math.Round(t) + "GB  ·  " + Math.Round(100 * u / t) + "%", u / t);
             if (!gpu.Ok) return;
@@ -221,6 +221,6 @@ namespace SGCtoys
             var bar = new RectangleF(x, y + 26 * s, w, 5 * s); using (var b = new SolidBrush(Color.FromArgb(90, theme.Track))) Ui.FillPill(g, b, bar);
             bar.Width = Math.Max(bar.Height, (float)(w * Math.Max(0, Math.Min(1, v)))); using (var b = new SolidBrush(v >= 0.9 ? Color.FromArgb(0xE0, 0x4F, 0x3F) : theme.Fill)) Ui.FillPill(g, b, bar);
         }
-        protected override void OnFormClosed(FormClosedEventArgs e) { closing = true; watch.Dispose(); base.OnFormClosed(e); if (font != null) font.Dispose(); }
+        protected override void OnFormClosed(FormClosedEventArgs e) { closing = true; watch.Dispose(); back.Dispose(); base.OnFormClosed(e); if (font != null) font.Dispose(); }
     }
 }
