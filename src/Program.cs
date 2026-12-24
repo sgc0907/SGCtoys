@@ -99,6 +99,7 @@ namespace SGCtoys
         public readonly OtpTray OtpTray = new OtpTray();
         public readonly OtpHotkeyModule OtpHotkey;
         public readonly LingoModule Lingo;
+        public readonly RecordModule Record;
         // 시작 단계 시간 기록 (%APPDATA%\SGCtoys\startup.log) — 부팅 직후 늦게 뜨는지 확인용
         public static readonly System.Diagnostics.Stopwatch Since = System.Diagnostics.Stopwatch.StartNew();
         public static void StartLog(string what)
@@ -115,7 +116,7 @@ namespace SGCtoys
 
         readonly Control invoker; // 다른 스레드 → UI 스레드 전달용
         readonly NotifyIcon tray;
-        readonly ToolStripMenuItem keyLayerItem, volumeItem, pasteItem, captureItem, startupItem, vpnItem;
+        readonly ToolStripMenuItem keyLayerItem, volumeItem, pasteItem, captureItem, startupItem, vpnItem, recordItem;
         readonly ToolStripSeparator vpnSep;
         Icon iconOn, iconOff;
         readonly MessageWindow msgWindow;
@@ -148,6 +149,8 @@ namespace SGCtoys
             KeyboardHook.Register(Capture);
             OtpHotkey = new OtpHotkeyModule(() => OtpTray.HasFavorite, () => RunOnUi(OtpTray.CopyFavorite));
             KeyboardHook.Register(OtpHotkey);
+            Record = new RecordModule(RunOnUi);
+            KeyboardHook.Register(Record);
             bool hooked = KeyboardHook.Install();
             StartLog("keyboard hook " + (hooked ? "ok" : "FAILED"));
             if (!hooked)
@@ -165,9 +168,10 @@ namespace SGCtoys
             startupItem = new ToolStripMenuItem("Windows 시작 시 실행", null, delegate { Startup.Set(!Startup.IsEnabled()); Settings.Save(); });
             vpnItem = new ToolStripMenuItem("JapanGate 연결", null, delegate { ToggleVpn(); });
             vpnSep = new ToolStripSeparator();
+            recordItem = new ToolStripMenuItem("화면 녹화", null, delegate { var t = new System.Windows.Forms.Timer { Interval = 250 }; t.Tick += delegate { t.Dispose(); Record.Toggle(); }; t.Start(); }); // 메뉴가 사라진 뒤에 화면을 잡는다
             menu.Items.AddRange(new ToolStripItem[] {
                 open, new ToolStripSeparator(),
-                vpnItem, vpnSep,
+                recordItem, vpnItem, vpnSep,
                 keyLayerItem, volumeItem, pasteItem, captureItem, new ToolStripSeparator(),
                 startupItem,
                 new ToolStripMenuItem("종료", null, delegate { UserExit(); }),
@@ -225,6 +229,10 @@ namespace SGCtoys
             OtpHotkey.Reload(s.OtpHotkey);
             OtpHotkey.SetEnabled(true);
             Lingo.SetEnabled(s.LingoEnabled);
+            Record.Reload(s.RecordHotkey);
+            Record.SetEnabled(s.RecordEnabled);
+            recordItem.Visible = s.RecordEnabled;
+            recordItem.ShortcutKeyDisplayString = s.RecordHotkey;
             bool zip = s.ZipEnabled; ThreadPool.QueueUserWorkItem(_ => { try { lock (typeof(ZipShell)) ZipShell.Apply(zip); } catch (Exception e) { StartLog("zip menu: " + e.Message); } });
             if (s.BrightnessEnabled) Brightness.UpdateIcon();
             vpnItem.Visible = vpnSep.Visible = s.VpnEnabled;
@@ -305,6 +313,7 @@ namespace SGCtoys
             Taskbar.SetEnabled(false);
             OtpTray.Hide();
             LingoEngine.Stop();
+            Record.Shutdown();
             SystemEvents.SessionSwitch -= OnSessionSwitch;
             SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
             Settings.Changed -= Apply;

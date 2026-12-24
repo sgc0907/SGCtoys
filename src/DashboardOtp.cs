@@ -142,7 +142,7 @@ namespace SGCtoys
             Action showHot = () => { hotBox.Text = Settings.Current.OtpHotkey.Length == 0 ? "꺼짐" : Settings.Current.OtpHotkey; };
             Action<string> setHot = v =>
             {
-                string err = v.Length == 0 ? null : OtpHotkeyModule.Check(v);
+                string err = v.Length == 0 ? null : v == Settings.Current.RecordHotkey ? "RecDeck 녹화가 쓰고 있어요." : OtpHotkeyModule.Check(v);
                 if (err != null) { hotNote.Text = v + ": " + err; return; }
                 Settings.Current.OtpHotkey = v;
                 Settings.Save();

@@ -22,7 +22,7 @@ namespace SGCtoys
 
         public void Reload(string text) { hot = string.IsNullOrEmpty(text) || Check(text) != null ? null : Parse(text); }
 
-        static ShortcutStep Parse(string text)
+        public static ShortcutStep Parse(string text)
         {
             string err;
             var steps = ShortcutStep.Parse(text, out err);
@@ -45,6 +45,14 @@ namespace SGCtoys
             return null;
         }
 
+        public static bool ModsMatch(ShortcutStep h)
+        {
+            return (Out.Down(VK.LCONTROL) || Out.Down(VK.RCONTROL)) == h.Mods.Contains(VK.LCONTROL)
+                && (Out.Down(VK.LMENU) || Out.Down(VK.RMENU)) == h.Mods.Contains(VK.LMENU)
+                && (Out.Down(VK.LSHIFT) || Out.Down(VK.RSHIFT)) == h.Mods.Contains(VK.LSHIFT)
+                && !Out.Down(VK.LWIN) && !Out.Down(VK.RWIN);
+        }
+
         public bool OnKey(int vk, bool up, bool excluded)
         {
             if (up)
@@ -56,10 +64,7 @@ namespace SGCtoys
             if (heldVk == vk) return true; // 길게 눌러도 한 번만
             var h = hot;
             if (h == null || vk != h.Key || excluded) return false;
-            if ((Out.Down(VK.LCONTROL) || Out.Down(VK.RCONTROL)) != h.Mods.Contains(VK.LCONTROL)
-                || (Out.Down(VK.LMENU) || Out.Down(VK.RMENU)) != h.Mods.Contains(VK.LMENU)
-                || (Out.Down(VK.LSHIFT) || Out.Down(VK.RSHIFT)) != h.Mods.Contains(VK.LSHIFT)
-                || Out.Down(VK.LWIN) || Out.Down(VK.RWIN)) return false;
+            if (!ModsMatch(h)) return false;
             if (!canCopy()) return false; // 즐겨찾기가 없으면 키를 그대로 넘김
             heldVk = vk;
             copy();

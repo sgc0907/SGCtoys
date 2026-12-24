@@ -136,7 +136,7 @@ namespace SGCtoys
         int NotImpl_GetChannelCount();
         int NotImpl_SetMasterVolumeLevel();
         [PreserveSig] int SetMasterVolumeLevelScalar(float level, IntPtr eventContext);
-        int NotImpl_GetMasterVolumeLevel();
+        [PreserveSig] int GetMasterVolumeLevel(out float db);
         [PreserveSig] int GetMasterVolumeLevelScalar(out float level);
         int NotImpl_SetChannelVolumeLevel();
         int NotImpl_SetChannelVolumeLevelScalar();
@@ -144,6 +144,10 @@ namespace SGCtoys
         int NotImpl_GetChannelVolumeLevelScalar();
         [PreserveSig] int SetMute([MarshalAs(UnmanagedType.Bool)] bool mute, IntPtr eventContext);
         [PreserveSig] int GetMute([MarshalAs(UnmanagedType.Bool)] out bool mute);
+        int NotImpl_GetVolumeStepInfo();
+        int NotImpl_VolumeStepUp();
+        int NotImpl_VolumeStepDown();
+        [PreserveSig] int QueryHardwareSupport(out int mask); // 1 = 음량을 장치가 직접 조절
     }
 
     // 기본 출력 장치의 음량/음소거 변경 알림을 받는다. 기본 장치가 바뀌면 새 장치로 다시 등록.

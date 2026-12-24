@@ -69,13 +69,16 @@ namespace SGCtoys
         Rectangle hover = Rectangle.Empty; // 마우스 아래 창
         Point mouse;
         readonly Font labelFont = new Font("Segoe UI", 9f);
+        readonly Action<Rectangle> picked; // 있으면 복사하지 않고 고른 영역(화면 좌표)만 알려 준다 (RecDeck). 한 모니터 안으로 제한
 
-        public CaptureOverlay()
+        public CaptureOverlay(Action<Rectangle> picked = null)
         {
+            this.picked = picked;
             virt = SystemInformation.VirtualScreen;
             shot = new Bitmap(virt.Width, virt.Height, PixelFormat.Format32bppArgb);
             using (var g = Graphics.FromImage(shot))
-                g.CopyFromScreen(virt.Left, virt.Top, 0, 0, virt.Size, CopyPixelOperation.SourceCopy);
+                try { g.CopyFromScreen(virt.Left, virt.Top, 0, 0, virt.Size, CopyPixelOperation.SourceCopy); }
+                catch (System.ComponentModel.Win32Exception) { } // 잠금 화면 등에서는 읽을 수 없다
             dimmed = new Bitmap(shot);
             using (var g = Graphics.FromImage(dimmed))
             using (var b = new SolidBrush(Color.FromArgb(110, 0, 0, 0)))
@@ -122,7 +125,14 @@ namespace SGCtoys
         {
             hover = Rectangle.Empty;
             foreach (var w in windows)
-                if (w.Contains(mouse)) { hover = Rectangle.Intersect(w, new Rectangle(Point.Empty, virt.Size)); break; }
+                if (w.Contains(mouse)) { hover = Rectangle.Intersect(w, Limit(mouse)); break; }
+        }
+
+        // 고를 수 있는 범위 (클라이언트 좌표): 캡처는 전체 화면, 녹화는 그 점이 있는 모니터
+        Rectangle Limit(Point p)
+        {
+            if (picked == null) return new Rectangle(Point.Empty, virt.Size);
+            var m = Screen.FromPoint(new Point(p.X + virt.Left, p.Y + virt.Top)).Bounds; m.Offset(-virt.Left, -virt.Top); return m;
         }
 
         public void Cancel() { Close(); }
@@ -130,6 +140,7 @@ namespace SGCtoys
         protected override void OnKeyDown(KeyEventArgs e)
         {
             if (e.KeyCode == Keys.Escape) Cancel();
+            else if (e.KeyCode == Keys.Enter && picked != null) Finish(Limit(mouse));
             else if (e.KeyCode == Keys.Enter && !sel.IsEmpty) Finish(sel);
             base.OnKeyDown(e);
         }
@@ -150,7 +161,7 @@ namespace SGCtoys
             if (dragging)
             {
                 if (!moved && (Math.Abs(e.X - dragStart.X) > 3 || Math.Abs(e.Y - dragStart.Y) > 3)) moved = true;
-                if (moved) sel = Normalize(dragStart, e.Location);
+                if (moved) sel = Rectangle.Intersect(Normalize(dragStart, e.Location), Limit(dragStart));
             }
             else UpdateHover();
             var now = DirtyRect();
@@ -193,11 +204,12 @@ namespace SGCtoys
             var g = e.Graphics;
             g.DrawImage(dimmed, e.ClipRectangle, e.ClipRectangle, GraphicsUnit.Pixel);
             var r = dragging && moved ? sel : hover;
-            if (r.IsEmpty) return;
+            if (r.IsEmpty) { PaintHint(g); return; }
             g.DrawImage(shot, r, r, GraphicsUnit.Pixel);
             using (var pen = new Pen(Ui.AccentOnDark, 2f) { Alignment = PenAlignment.Inset })
                 g.DrawRectangle(pen, r);
 
+            PaintHint(g);
             var lr = LabelRect(r);
             g.SmoothingMode = SmoothingMode.AntiAlias;
             using (var b = new SolidBrush(Color.FromArgb(220, 0x20, 0x20, 0x20)))
@@ -207,9 +219,23 @@ namespace SGCtoys
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
         }
 
+        // 녹화용일 때 각 모니터 위쪽에 안내
+        void PaintHint(Graphics g)
+        {
+            if (picked == null) return; const string s = "녹화할 영역을 끌거나 창을 클릭하세요  ·  Enter 모니터 전체  ·  Esc 취소";
+            var z = TextRenderer.MeasureText(s, labelFont);
+            foreach (var sc in Screen.AllScreens)
+            {
+                var r = new Rectangle(sc.Bounds.Left - virt.Left + (sc.Bounds.Width - z.Width - 24) / 2, sc.Bounds.Top - virt.Top + 24, z.Width + 24, z.Height + 12);
+                using (var b = new SolidBrush(Color.FromArgb(0x20, 0x20, 0x20))) g.FillRectangle(b, r);
+                TextRenderer.DrawText(g, s, labelFont, r, Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            }
+        }
+
         void Finish(Rectangle r)
         {
             r = Rectangle.Intersect(r, new Rectangle(Point.Empty, virt.Size));
+            if (picked != null) { Close(); r.Offset(virt.Left, virt.Top); picked(r); return; }
             using (var crop = shot.Clone(r, PixelFormat.Format32bppArgb))
                 CopyToClipboard(crop);
             Close();

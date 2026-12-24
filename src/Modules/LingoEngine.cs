@@ -203,9 +203,9 @@ namespace SGCtoys
         public static void Stop() { var p = server; server = null; if (p != null) try { if (!p.HasExited) { p.Kill(); p.WaitForExit(3000); } p.Dispose(); } catch { } }
 
         // SGCtoys가 어떻게 끝나든(강제 종료 포함) 서버도 같이 끝나게 묶는다
-        static void Bind(Process p)
+        public static void Bind(Process p)
         {
-            if (job == IntPtr.Zero)
+            lock (typeof(LingoEngine)) if (job == IntPtr.Zero)
             {
                 job = CreateJobObject(IntPtr.Zero, null); int n = IntPtr.Size == 8 ? 144 : 112; var m = Marshal.AllocHGlobal(n);
                 for (int i = 0; i < n; i++) Marshal.WriteByte(m, i, 0); Marshal.WriteInt32(m, 16, 0x2000 /*KILL_ON_JOB_CLOSE*/); SetInformationJobObject(job, 9, m, n); Marshal.FreeHGlobal(m);

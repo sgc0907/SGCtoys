@@ -43,6 +43,14 @@ namespace SGCtoys
         // ---- OTPVault ----
         [DataMember] public string OtpHotkey;         // 즐겨찾기 코드 복사 단축키 (예: "F3", "Ctrl+Shift+O"), 빈 문자열 = 끔
 
+        // ---- RecDeck ----
+        [DataMember] public bool RecordEnabled;
+        [DataMember] public string RecordHotkey;      // 녹화 시작·중지 (예: "Shift+F1"), 빈 문자열 = 끔
+        [DataMember] public bool RecordSound;         // PC 소리
+        [DataMember] public bool RecordMic;           // 마이크
+        [DataMember] public int RecordFps;
+        [DataMember] public string RecordDir;         // 빈 문자열 = 비디오\SGCtoys
+
         // ---- LingoDeck ----
         [DataMember] public string LingoKoreanTo;     // 한국어를 옮길 언어 (en, ja …)
         [DataMember] public int LingoIdleMinutes;     // 안 쓰면 모델을 내리는 시간
@@ -68,6 +76,10 @@ namespace SGCtoys
             TaskbarMiddleClose = true;
             ZipEnabled = true;
             LingoEnabled = true;
+            RecordEnabled = true;
+            RecordHotkey = "Shift+F1";
+            RecordSound = true;
+            RecordFps = 60;
             LingoKoreanTo = "en";
             LingoIdleMinutes = 3;
             LightingWithMonitorOff = true;
@@ -113,6 +125,8 @@ namespace SGCtoys
             if (string.IsNullOrEmpty(OsdPosition)) OsdPosition = "BottomRight";
             if (PasteFilePrefix == null) PasteFilePrefix = "";
             if (OtpHotkey == null) OtpHotkey = "";
+            if (RecordHotkey == null) RecordHotkey = "";
+            if (RecordFps != 30) RecordFps = 60;
             if (Lingo.Index(LingoKoreanTo) < 1) LingoKoreanTo = "en";
             if (CapsLayer == null) CapsLayer = KeyLayerDefaults.Layer();
             if (AppHotkeys == null) AppHotkeys = KeyLayerDefaults.Apps();
