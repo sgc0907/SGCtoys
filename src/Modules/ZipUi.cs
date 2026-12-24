@@ -214,7 +214,7 @@ namespace SGCtoys
         {
             this.file = file;
             AutoScaleDimensions = new SizeF(96, 96); AutoScaleMode = AutoScaleMode.Dpi;
-            Text = Path.GetFileName(file) + " - ZipDeck"; Icon = Ui.MakeAppIcon(true, 32); Font = new Font("Segoe UI", 10f); BackColor = Ui.Window;
+            Text = Path.GetFileName(file) + " - ZipDeck"; try { Icon = new Icon(ZipShell.IconFile); } catch { Icon = Ui.MakeAppIcon(true, 32); } Font = new Font("Segoe UI", 10f); BackColor = Ui.Window;
             ClientSize = new Size(860, 540); MinimumSize = new Size(520, 320); StartPosition = FormStartPosition.CenterScreen; KeyPreview = true;
             var top = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 48, Padding = new Padding(10, 8, 10, 4), WrapContents = false };
             Act(top, "알아서 풀기", () => { if (ZipTasks.Extract(new[] { file }, "smart", null, password)) Close(); });

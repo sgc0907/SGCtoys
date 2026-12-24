@@ -15,8 +15,10 @@ namespace SGCtoys
     {
         const string Classes = @"Software\Classes\";
         const string ProgId = "SGCtoys.Archive";
-        const string Ver = "1"; // 메뉴 내용을 바꾸면 올릴 것 (다시 등록)
+        const string Ver = "2"; // 메뉴 내용을 바꾸면 올릴 것 (다시 등록)
         static string Exe { get { return Application.ExecutablePath; } }
+        public static string IconFile { get { return Path.Combine(Path.GetDirectoryName(Exe), @"assets\zipdeck.ico"); } } // tools\make-zip-icon.py로 만듦
+        static string IconRef { get { return File.Exists(IconFile) ? "\"" + IconFile + "\"" : Environment.SystemDirectory + @"\zipfldr.dll,0"; } }
 
         // ---- 등록 (현재 사용자만, 관리자 필요 없음) ----
         public static void Apply(bool on)
@@ -24,7 +26,7 @@ namespace SGCtoys
             string want = on ? Ver + "|" + Exe : "";
             using (var k = Registry.CurrentUser.OpenSubKey(@"Software\SGCtoys"))
                 if (((k == null ? null : k.GetValue("ZipMenu")) as string ?? "") == want) return;
-            Remove();
+            if (!on) Remove(); // 다시 등록할 땐 지우지 않고 덮어쓴다 (잠깐이라도 없어지면 Windows가 사용자의 기본 앱 선택을 되돌릴 수 있음)
             if (on)
             {
                 foreach (var x in ZipEngine.Extensions)
@@ -42,7 +44,7 @@ namespace SGCtoys
                     Verb(t + @"\shell\SGCtoys.zip2", "옵션 정해서 압축…", "addto");
                 }
                 using (var k = Registry.CurrentUser.CreateSubKey(Classes + ProgId)) { k.SetValue("", "압축 파일"); k.SetValue("FriendlyTypeName", "압축 파일"); }
-                using (var k = Registry.CurrentUser.CreateSubKey(Classes + ProgId + @"\DefaultIcon")) k.SetValue("", @"%SystemRoot%\System32\zipfldr.dll,0", RegistryValueKind.ExpandString);
+                using (var k = Registry.CurrentUser.CreateSubKey(Classes + ProgId + @"\DefaultIcon")) k.SetValue("", IconRef);
                 using (var k = Registry.CurrentUser.CreateSubKey(Classes + ProgId + @"\shell\open\command")) k.SetValue("", "\"" + Exe + "\" --zip open \"%1\"");
                 using (var k = Registry.CurrentUser.CreateSubKey(@"Software\SGCtoys\Capabilities")) { k.SetValue("ApplicationName", "SGCtoys ZipDeck"); k.SetValue("ApplicationDescription", "압축 파일 열기·풀기·압축하기"); }
                 using (var k = Registry.CurrentUser.CreateSubKey(@"Software\SGCtoys\Capabilities\FileAssociations")) foreach (var x in ZipEngine.Extensions) k.SetValue("." + x, ProgId);
@@ -56,7 +58,7 @@ namespace SGCtoys
         {
             using (var k = Registry.CurrentUser.CreateSubKey(Classes + key))
             {
-                k.SetValue("MUIVerb", text); k.SetValue("Icon", @"%SystemRoot%\System32\zipfldr.dll,0", RegistryValueKind.ExpandString);
+                k.SetValue("MUIVerb", text); k.SetValue("Icon", IconRef);
                 k.SetValue("MultiSelectModel", "Player"); // 여러 개를 골라도 메뉴가 보이게 (고른 파일은 Gather가 모음)
                 using (var c = k.CreateSubKey("command")) c.SetValue("", "\"" + Exe + "\" --zip " + op + " \"%1\"");
             }
