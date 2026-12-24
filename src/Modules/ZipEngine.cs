@@ -1,0 +1,613 @@
+// ZipDeck 엔진: Windows에 들어 있는 libarchive(System32\archiveint.dll)를 직접 부른다. 따로 설치하는 것 없음.
+// 읽기: zip, 7z, rar, tar(.gz .bz2 .xz .zst), cab, lzh, iso, 단독 gz/bz2/xz/zst   쓰기: zip(AES-256 암호), 7z, tar.gz
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+using Microsoft.Win32.SafeHandles;
+
+namespace SGCtoys
+{
+    class ZipError : Exception { public ZipError(string m) : base(m) { } }
+    class ZipCanceled : Exception { }
+    class ZipPasswordNeeded : Exception { }
+
+    class ZipEntry
+    {
+        public int Index;
+        public string Path;      // 정리된 상대 경로 ('\' 구분). 쓸 수 없는 이름이면 ""
+        public bool IsDir, IsLink, Encrypted;
+        public string HardLink;
+        public long Size = -1;
+        public DateTime? Time;   // UTC
+    }
+
+    enum ZipConflict { Overwrite, KeepBoth, Skip }
+
+    // 작업 하나의 상태와 화면으로 물어볼 것들
+    class ZipJob
+    {
+        public volatile bool Cancel;
+        public string Password;
+        public Action<string, double> Progress = delegate { };         // 지금 파일, 0~1
+        public Func<string, bool, string> AskPassword = delegate { return null; };  // 압축 파일, 틀렸는지 → 암호 (null = 취소)
+        public Func<string, ZipConflict> AskConflict = delegate { return ZipConflict.KeepBoth; };
+        public readonly List<string> Problems = new List<string>();
+        public int Files;
+        public void Check() { if (Cancel) throw new ZipCanceled(); }
+    }
+
+    static class ZipEngine
+    {
+        public static readonly string[] Extensions = { "zip", "7z", "rar", "tar", "gz", "tgz", "bz2", "tbz2", "xz", "txz", "zst", "tzst", "cab", "lzh", "lha", "iso", "cbz", "zipx" };
+        static readonly string[] RawExt = { ".gz", ".bz2", ".xz", ".zst", ".lzma", ".z" };
+
+        // ---------------------------------------------------------------
+        // 읽기
+        // ---------------------------------------------------------------
+        sealed class Reader : IDisposable
+        {
+            public IntPtr A; public bool Raw; readonly bool zip; readonly string file; public readonly long Length;
+            public Reader(string file, string password, bool raw)
+            {
+                this.file = file; Raw = raw;
+                Length = LongFile.Length(file);
+                A = archive_read_new();
+                archive_read_support_filter_all(A);
+                if (raw) archive_read_support_format_raw(A); else archive_read_support_format_all(A);
+                zip = ZipNames.IsZip(file);
+                string cs = ZipNames.Charset(file);
+                if (cs != null) archive_read_set_options(A, "zip:hdrcharset=" + cs);
+                if (!string.IsNullOrEmpty(password))
+                    foreach (var enc in new[] { Encoding.UTF8, Encoding.GetEncoding(949) }) archive_read_add_passphrase(A, Z(enc.GetBytes(password)));
+                if (archive_read_open_filename_w(A, LongFile.P(file), (IntPtr)(1 << 18)) < -20) { string m = Err(A); Dispose(); throw new ZipError(Korean(m)); }
+            }
+            static byte[] Z(byte[] b) { Array.Resize(ref b, b.Length + 1); return b; }
+
+            // tar 등은 이름의 인코딩 표시가 없어서(반디집 tar는 CP949) 원래 바이트를 보고 정한다. zip은 ZipNames가 미리 정함
+            string Name(IntPtr wide, IntPtr bytes)
+            {
+                string w = Marshal.PtrToStringUni(wide);
+                if (zip || bytes == IntPtr.Zero) return w;
+                if (w != null) { bool odd = false; foreach (char c in w) { if (c > 255) return w; if (c > 127) odd = true; } if (!odd) return w; }
+                int n = 0; while (Marshal.ReadByte(bytes, n) != 0) n++;
+                var b = new byte[n]; Marshal.Copy(bytes, b, 0, n);
+                try { return new UTF8Encoding(false, true).GetString(b); } catch { }
+                try { return Encoding.GetEncoding(949, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback).GetString(b); } catch { }
+                return w ?? Encoding.Default.GetString(b);
+            }
+
+            // 끝이면 null
+            public ZipEntry Next(int index)
+            {
+                IntPtr e; int rc = archive_read_next_header(A, out e);
+                if (rc == 1) return null;
+                if (rc <= -25) throw Fail(A);
+                var z = new ZipEntry { Index = index };
+                string p = Name(archive_entry_pathname_w(e), archive_entry_pathname(e)) ?? "";
+                int type = archive_entry_filetype(e);
+                z.IsDir = type == 0x4000 || p.EndsWith("/") || p.EndsWith("\\");
+                z.HardLink = Name(archive_entry_hardlink_w(e), archive_entry_hardlink(e));
+                if (z.HardLink != null) z.HardLink = Clean(z.HardLink);
+                z.IsLink = type == 0xA000;
+                z.Path = Raw ? Clean(System.IO.Path.GetFileNameWithoutExtension(file)) : Clean(p);
+                if (archive_entry_size_is_set(e) != 0) z.Size = archive_entry_size(e);
+                z.Encrypted = archive_entry_is_encrypted(e) != 0;
+                long t = archive_entry_mtime(e);
+                if (t > 0 && t < 253402300799L) z.Time = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(t);
+                return z;
+            }
+            public double Fraction { get { return Length > 0 ? Math.Min(1.0, archive_filter_bytes(A, -1) / (double)Length) : 0; } }
+            public void Dispose() { if (A != IntPtr.Zero) { archive_read_free(A); A = IntPtr.Zero; } }
+        }
+
+        // 압축 형식을 못 알아보면 단독 gz/xz 등으로 다시 시도
+        static Reader Open(string file, string password, out ZipEntry first)
+        {
+            Reader r = null;
+            try { r = new Reader(file, password, false); first = r.Next(0); return r; }
+            catch (ZipError)
+            {
+                if (r != null) r.Dispose();
+                if (Array.IndexOf(RawExt, System.IO.Path.GetExtension(file).ToLowerInvariant()) < 0) throw;
+            }
+            catch { if (r != null) r.Dispose(); throw; }
+            r = new Reader(file, password, true);
+            try { first = r.Next(0); return r; } catch { r.Dispose(); throw; }
+        }
+
+        public static List<ZipEntry> List(string file, ZipJob job)
+        {
+            var l = new List<ZipEntry>(); ZipEntry e;
+            using (var r = Open(file, job.Password, out e))
+                for (; e != null; e = r.Next(e.Index + 1)) { job.Check(); l.Add(e); }
+            return l;
+        }
+
+        // map: 항목 → 저장할 전체 경로 (null = 건너뜀)
+        public static void Extract(string file, Func<ZipEntry, string> map, ZipJob job)
+        {
+            byte[] zone = LongFile.ReadZone(file); // 인터넷에서 받은 표시를 푼 파일에도 그대로
+            var done = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var dirTimes = new List<KeyValuePair<string, DateTime>>();
+            int resume = 0; bool wrong = false;
+            while (true)
+            {
+                try { ExtractFrom(file, map, job, zone, done, dirTimes, ref resume); break; }
+                catch (ZipPasswordNeeded)
+                {
+                    wrong = !string.IsNullOrEmpty(job.Password);
+                    job.Password = job.AskPassword(file, wrong);
+                    if (string.IsNullOrEmpty(job.Password)) throw new ZipCanceled();
+                }
+            }
+            for (int i = dirTimes.Count - 1; i >= 0; i--) LongFile.SetDirTime(dirTimes[i].Key, dirTimes[i].Value);
+        }
+
+        static void ExtractFrom(string file, Func<ZipEntry, string> map, ZipJob job, byte[] zone, Dictionary<string, string> done, List<KeyValuePair<string, DateTime>> dirTimes, ref int resume)
+        {
+            var buf = new byte[1 << 18]; ZipEntry e; string lastDir = null;
+            using (var closing = new Closer())
+            using (var r = Open(file, job.Password, out e))
+            {
+                for (; e != null; e = r.Next(e.Index + 1))
+                {
+                    job.Check();
+                    if (e.Index < resume) continue;
+                    string dst = e.Path.Length == 0 ? null : map(e);
+                    if (dst == null) { resume = e.Index + 1; continue; }
+                    job.Progress(e.Path, r.Fraction);
+                    if (e.IsDir) { LongFile.CreateDirs(dst); if (e.Time != null) dirTimes.Add(new KeyValuePair<string, DateTime>(dst, e.Time.Value)); resume = e.Index + 1; continue; }
+                    if (e.IsLink) { job.Problems.Add(e.Path + ": 바로 가기 링크라 건너뜀"); resume = e.Index + 1; continue; }
+
+                    string dir = LongFile.Parent(dst);
+                    if (dir != lastDir) { LongFile.CreateDirs(dir); lastDir = dir; }
+                    // 새 파일은 바로 쓰고, 같은 이름이 있을 때만 옆에 다 쓴 뒤 바꾼다 (파일마다 여닫는 횟수를 줄여 작은 파일이 많을 때 빠르게)
+                    bool fresh = e.HardLink == null; FileStream fs0 = null;
+                    if (fresh) { fs0 = LongFile.CreateNew(dst); fresh = fs0 != null; }
+                    string part = fresh ? dst : dst + ".sgcpart";
+                    try
+                    {
+                        if (e.HardLink != null)
+                        {
+                            string src;
+                            closing.Wait(0); if (!done.TryGetValue(e.HardLink, out src)) { job.Problems.Add(e.Path + ": 원본이 없는 링크라 건너뜀"); resume = e.Index + 1; continue; }
+                            LongFile.Copy(src, part);
+                        }
+                        else
+                        {
+                            var fs = fs0 ?? LongFile.Create(part);
+                            try {
+                            while (true)
+                            {
+                                job.Check();
+                                long n = (long)archive_read_data(r.A, buf, (IntPtr)buf.Length);
+                                if (n == 0) break;
+                                if (n == -10) continue;
+                                if (n < 0) throw Fail(r.A);
+                                fs.Write(buf, 0, (int)n);
+                                job.Progress(e.Path, r.Fraction);
+                            }
+                            fs.Flush(); if (e.Time != null) LongFile.SetTime(fs.SafeFileHandle, e.Time.Value);
+                            }
+                            catch { fs.Dispose(); throw; }
+                            // 파일을 닫을 때 백신이 검사하느라 기다리므로 새 파일은 작업 스레드에서 닫는다
+                            if (fresh) closing.Add(fs, zone, dst); else fs.Dispose();
+                        }
+                        if (!fresh && LongFile.Exists(dst))
+                        {
+                            var c = LongFile.IsDir(dst) ? ZipConflict.KeepBoth : job.AskConflict(dst);
+                            job.Check();
+                            if (c == ZipConflict.Skip) { LongFile.Delete(part); resume = e.Index + 1; continue; }
+                            if (c == ZipConflict.KeepBoth) dst = LongFile.Unique(dst);
+                        }
+                        if (!fresh) LongFile.Move(part, dst, true);
+                        if (zone != null && !fresh) LongFile.WriteZone(dst, zone);
+                    }
+                    catch { LongFile.Delete(part); throw; }
+                    done[e.Path] = dst; job.Files++;
+                    resume = e.Index + 1;
+                }
+                closing.Wait(0);
+            }
+        }
+
+        sealed class Closer : IDisposable
+        {
+            readonly Queue<System.Threading.Tasks.Task> q = new Queue<System.Threading.Tasks.Task>();
+            public void Add(FileStream fs, byte[] zone, string dst)
+            {
+                q.Enqueue(System.Threading.Tasks.Task.Factory.StartNew(() => { fs.Dispose(); if (zone != null) LongFile.WriteZone(dst, zone); }));
+                Wait(64);
+            }
+            public void Wait(int keep) { while (q.Count > keep) try { q.Dequeue().Wait(); } catch (AggregateException a) { throw new ZipError(a.InnerException.Message); } }
+            public void Dispose() { foreach (var t in q) try { t.Wait(); } catch { } }
+        }
+
+        // 내용이 모두 멀쩡한지 (저장하지 않고 끝까지 읽기)
+        public static void Test(string file, ZipJob job)
+        {
+            var buf = new byte[1 << 18]; ZipEntry e;
+            using (var r = Open(file, job.Password, out e))
+                for (; e != null; e = r.Next(e.Index + 1))
+                {
+                    if (e.IsDir || e.IsLink || e.HardLink != null) continue;
+                    long n; while ((n = (long)archive_read_data(r.A, buf, (IntPtr)buf.Length)) != 0) { job.Check(); if (n == -10) continue; if (n < 0) throw Fail(r.A); }
+                    job.Files++;
+                }
+        }
+
+        static Exception Fail(IntPtr a)
+        {
+            string m = Err(a);
+            if (m.IndexOf("passphrase", StringComparison.OrdinalIgnoreCase) >= 0) return new ZipPasswordNeeded();
+            return new ZipError(Korean(m));
+        }
+        static string Err(IntPtr a) { return Marshal.PtrToStringAnsi(archive_error_string(a)) ?? "알 수 없는 오류"; }
+        static string Korean(string m)
+        {
+            if (m.IndexOf("ncrypt", StringComparison.Ordinal) >= 0) return "암호가 걸린 이 형식(7z·rar)은 아직 풀 수 없어요. zip 암호만 지원해요.";
+            if (m.IndexOf("Unrecognized", StringComparison.OrdinalIgnoreCase) >= 0) return "압축 파일이 아니거나 지원하지 않는 형식이에요.";
+            if (m.IndexOf("runcated", StringComparison.Ordinal) >= 0) return "파일이 중간에 잘렸어요. 다시 받아 보세요.";
+            if (m.IndexOf("CRC", StringComparison.OrdinalIgnoreCase) >= 0 || m.IndexOf("checksum", StringComparison.OrdinalIgnoreCase) >= 0) return "압축 파일이 손상됐어요. (" + m + ")";
+            return "압축 파일을 읽지 못했어요. (" + m + ")";
+        }
+
+        // 압축 파일 안의 이름을 안전한 상대 경로로: 상위 폴더(..)·드라이브·쓸 수 없는 글자·예약 이름 처리
+        public static string Clean(string p)
+        {
+            var parts = new List<string>();
+            foreach (var raw in p.Split('/', '\\'))
+            {
+                var sb = new StringBuilder();
+                foreach (char c in raw) sb.Append(c < 32 || "<>:\"|?*".IndexOf(c) >= 0 ? '_' : c);
+                string s = sb.ToString().TrimEnd(' ', '.');
+                if (s.Length == 0) { if (raw.Trim('.', ' ').Length == 0) continue; s = "_"; }
+                string stem = s.Split('.')[0].TrimEnd(' ').ToUpperInvariant();
+                if (stem == "CON" || stem == "PRN" || stem == "AUX" || stem == "NUL" || (stem.Length == 4 && (stem.StartsWith("COM") || stem.StartsWith("LPT")) && stem[3] >= '1' && stem[3] <= '9')) s = "_" + s;
+                parts.Add(s);
+            }
+            return string.Join("\\", parts.ToArray());
+        }
+
+        // ---------------------------------------------------------------
+        // 압축하기
+        // ---------------------------------------------------------------
+        class Src { public string Full, Name; public bool Dir; public long Size; public DateTime Time; }
+
+        // items: 압축할 파일·폴더의 전체 경로. format: "zip", "7z", "tar.gz". 다 만든 뒤 이름을 바꿔서 놓으므로 중간에 끊겨도 반쪽 파일이 남지 않는다
+        public static void Create(string output, IList<string> items, string format, int level, ZipJob job)
+        {
+            string part = output + ".sgcpart";
+            var list = new List<Src>(); long total = 0, doneBytes = 0;
+            foreach (var it in items) Collect(it.TrimEnd('\\'), System.IO.Path.GetFileName(it.TrimEnd('\\')), list, job, part);
+            foreach (var s in list) total += s.Size;
+
+            if (format == "zip" && string.IsNullOrEmpty(job.Password) && ZipWriter.Available) { CreateFast(part, list, total, level, job); LongFile.Move(part, output, true); return; }
+
+            IntPtr a = archive_write_new(), e = archive_entry_new();
+            bool ok = false;
+            try
+            {
+                if (format == "7z") archive_write_set_format_7zip(a);
+                else if (format == "tar.gz") { archive_write_set_format_pax_restricted(a); archive_write_add_filter_gzip(a); }
+                else
+                {
+                    archive_write_set_format_zip(a);
+                    Must(a, archive_write_set_options(a, "zip:hdrcharset=UTF-8"));
+                    if (!string.IsNullOrEmpty(job.Password))
+                    {
+                        Must(a, archive_write_set_options(a, "zip:encryption=aes256"));
+                        var b = Encoding.UTF8.GetBytes(job.Password); Array.Resize(ref b, b.Length + 1);
+                        Must(a, archive_write_set_passphrase(a, b));
+                    }
+                }
+                if (!string.IsNullOrEmpty(job.Password) && format != "zip") throw new ZipError("암호는 zip으로 압축할 때만 걸 수 있어요.");
+                Must(a, archive_write_set_options(a, "compression-level=" + level));
+                Must(a, archive_write_open_filename_w(a, LongFile.P(part)));
+
+                var buf = new byte[1 << 18];
+                foreach (var s in list)
+                {
+                    job.Check();
+                    FileStream fs = null;
+                    if (!s.Dir)
+                    {
+                        try { fs = LongFile.OpenRead(s.Full); s.Size = fs.Length; }
+                        catch (Exception x) { job.Problems.Add(s.Name + ": " + x.Message); continue; }
+                    }
+                    using (fs)
+                    {
+                        archive_entry_clear(e);
+                        archive_entry_copy_pathname_w(e, s.Name.Replace('\\', '/') + (s.Dir ? "/" : ""));
+                        archive_entry_set_filetype(e, s.Dir ? 0x4000u : 0x8000u);
+                        archive_entry_set_perm(e, (ushort)(s.Dir ? 0x1ED : 0x1A4)); // 0755 / 0644
+                        archive_entry_set_size(e, s.Dir ? 0 : s.Size);
+                        archive_entry_set_mtime(e, (long)Math.Max(0, (s.Time - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds), 0);
+                        Must(a, archive_write_header(a, e));
+                        if (fs != null)
+                        {
+                            long left = s.Size;
+                            while (left > 0)
+                            {
+                                job.Check();
+                                int n = fs.Read(buf, 0, (int)Math.Min(left, buf.Length));
+                                if (n <= 0) throw new ZipError(s.Name + ": 압축하는 동안 파일이 바뀌었어요.");
+                                if ((long)archive_write_data(a, buf, (IntPtr)n) < 0) throw new ZipError(Err(a));
+                                left -= n; doneBytes += n;
+                                job.Progress(s.Name, total > 0 ? Math.Min(1.0, doneBytes / (double)total) : 0);
+                            }
+                            job.Files++;
+                        }
+                        Must(a, archive_write_finish_entry(a));
+                    }
+                }
+                Must(a, archive_write_close(a));
+                ok = true;
+            }
+            finally
+            {
+                archive_entry_free(e); archive_write_free(a);
+                if (!ok) LongFile.Delete(part);
+            }
+            LongFile.Move(part, output, true);
+        }
+        static void CreateFast(string part, List<Src> list, long total, int level, ZipJob job)
+        {
+            bool ok = false; long done = 0;
+            try
+            {
+                using (var o = LongFile.Create(part))
+                {
+                    var w = new ZipWriter(o, level);
+                    try
+                    {
+                        foreach (var s in list)
+                        {
+                            job.Check(); FileStream fs = null; var s1 = s;
+                            if (!s.Dir && s.Size <= ZipWriter.Small)
+                            {
+                                w.AddSmall(s.Name.Replace('\\', '/'), () => LongFile.OpenRead(s1.Full), s.Time, why => { job.Files--; job.Problems.Add(s1.Name + ": " + why); });
+                                job.Files++; done += s.Size; job.Progress(s.Name, total > 0 ? Math.Min(1.0, done / (double)total) : 0);
+                                continue;
+                            }
+                            if (!s.Dir)
+                            {
+                                try { fs = LongFile.OpenRead(s.Full); s.Size = fs.Length; }
+                                catch (Exception x) { job.Problems.Add(s.Name + ": " + x.Message); continue; }
+                            }
+                            using (fs) w.Add(s.Name.Replace('\\', '/'), fs, s.Size, s.Time, n => { job.Check(); done += n; job.Progress(s.Name, total > 0 ? Math.Min(1.0, done / (double)total) : 0); });
+                            if (!s.Dir) job.Files++;
+                        }
+                        w.Finish();
+                    }
+                    finally { w.Drain(); }
+                }
+                ok = true;
+            }
+            finally { if (!ok) LongFile.Delete(part); }
+        }
+        static void Must(IntPtr a, int rc) { if (rc <= -25) throw new ZipError(Err(a)); }
+
+        static void Collect(string full, string name, List<Src> l, ZipJob job, string skip)
+        {
+            job.Check();
+            if (string.Equals(full, skip, StringComparison.OrdinalIgnoreCase)) return;
+            LongFile.Info i;
+            if (!LongFile.Stat(full, out i)) { job.Problems.Add(name + ": 파일을 찾을 수 없음"); return; }
+            l.Add(new Src { Full = full, Name = name, Dir = i.Dir, Size = i.Dir ? 0 : i.Size, Time = i.Time });
+            if (!i.Dir) return;
+            if (i.Link) { job.Problems.Add(name + ": 다른 폴더로 연결된 링크라 안의 내용은 건너뜀"); return; }
+            foreach (var c in LongFile.Children(full)) Collect(full + "\\" + c, name + "\\" + c, l, job, skip);
+        }
+
+        // ---------------------------------------------------------------
+        const string D = "archiveint.dll";
+        const CallingConvention C = CallingConvention.Cdecl;
+        [DllImport(D, CallingConvention = C)] static extern IntPtr archive_read_new();
+        [DllImport(D, CallingConvention = C)] static extern int archive_read_free(IntPtr a);
+        [DllImport(D, CallingConvention = C)] static extern int archive_read_support_filter_all(IntPtr a);
+        [DllImport(D, CallingConvention = C)] static extern int archive_read_support_format_all(IntPtr a);
+        [DllImport(D, CallingConvention = C)] static extern int archive_read_support_format_raw(IntPtr a);
+        [DllImport(D, CallingConvention = C, CharSet = CharSet.Ansi)] static extern int archive_read_set_options(IntPtr a, string o);
+        [DllImport(D, CallingConvention = C)] static extern int archive_read_add_passphrase(IntPtr a, byte[] p);
+        [DllImport(D, CallingConvention = C, CharSet = CharSet.Unicode)] static extern int archive_read_open_filename_w(IntPtr a, string f, IntPtr block);
+        [DllImport(D, CallingConvention = C)] static extern int archive_read_next_header(IntPtr a, out IntPtr e);
+        [DllImport(D, CallingConvention = C)] static extern IntPtr archive_read_data(IntPtr a, byte[] b, IntPtr n);
+        [DllImport(D, CallingConvention = C)] static extern long archive_filter_bytes(IntPtr a, int i);
+        [DllImport(D, CallingConvention = C)] static extern IntPtr archive_error_string(IntPtr a);
+        [DllImport(D, CallingConvention = C)] static extern IntPtr archive_entry_pathname_w(IntPtr e);
+        [DllImport(D, CallingConvention = C)] static extern IntPtr archive_entry_pathname(IntPtr e);
+        [DllImport(D, CallingConvention = C)] static extern IntPtr archive_entry_hardlink(IntPtr e);
+        [DllImport(D, CallingConvention = C)] static extern IntPtr archive_entry_hardlink_w(IntPtr e);
+        [DllImport(D, CallingConvention = C)] static extern ushort archive_entry_filetype(IntPtr e);
+        [DllImport(D, CallingConvention = C)] static extern long archive_entry_size(IntPtr e);
+        [DllImport(D, CallingConvention = C)] static extern int archive_entry_size_is_set(IntPtr e);
+        [DllImport(D, CallingConvention = C)] static extern long archive_entry_mtime(IntPtr e);
+        [DllImport(D, CallingConvention = C)] static extern int archive_entry_is_encrypted(IntPtr e);
+        [DllImport(D, CallingConvention = C)] static extern IntPtr archive_write_new();
+        [DllImport(D, CallingConvention = C)] static extern int archive_write_free(IntPtr a);
+        [DllImport(D, CallingConvention = C)] static extern int archive_write_close(IntPtr a);
+        [DllImport(D, CallingConvention = C)] static extern int archive_write_set_format_zip(IntPtr a);
+        [DllImport(D, CallingConvention = C)] static extern int archive_write_set_format_7zip(IntPtr a);
+        [DllImport(D, CallingConvention = C)] static extern int archive_write_set_format_pax_restricted(IntPtr a);
+        [DllImport(D, CallingConvention = C)] static extern int archive_write_add_filter_gzip(IntPtr a);
+        [DllImport(D, CallingConvention = C, CharSet = CharSet.Ansi)] static extern int archive_write_set_options(IntPtr a, string o);
+        [DllImport(D, CallingConvention = C)] static extern int archive_write_set_passphrase(IntPtr a, byte[] p);
+        [DllImport(D, CallingConvention = C, CharSet = CharSet.Unicode)] static extern int archive_write_open_filename_w(IntPtr a, string f);
+        [DllImport(D, CallingConvention = C)] static extern int archive_write_header(IntPtr a, IntPtr e);
+        [DllImport(D, CallingConvention = C)] static extern IntPtr archive_write_data(IntPtr a, byte[] b, IntPtr n);
+        [DllImport(D, CallingConvention = C)] static extern int archive_write_finish_entry(IntPtr a);
+        [DllImport(D, CallingConvention = C)] static extern IntPtr archive_entry_new();
+        [DllImport(D, CallingConvention = C)] static extern void archive_entry_free(IntPtr e);
+        [DllImport(D, CallingConvention = C)] static extern IntPtr archive_entry_clear(IntPtr e);
+        [DllImport(D, CallingConvention = C, CharSet = CharSet.Unicode)] static extern void archive_entry_copy_pathname_w(IntPtr e, string p);
+        [DllImport(D, CallingConvention = C)] static extern void archive_entry_set_filetype(IntPtr e, uint t);
+        [DllImport(D, CallingConvention = C)] static extern void archive_entry_set_perm(IntPtr e, ushort m);
+        [DllImport(D, CallingConvention = C)] static extern void archive_entry_set_size(IntPtr e, long s);
+        [DllImport(D, CallingConvention = C)] static extern void archive_entry_set_mtime(IntPtr e, long t, int ns);
+    }
+
+    // zip 파일 이름의 글자 인코딩 판별. UTF-8 표시가 없는 이름은 만든 프로그램마다 달라서(한국 윈도우 CP949, 맥 UTF-8, 일본 CP932) 직접 살펴본다
+    static class ZipNames
+    {
+        public static bool IsZip(string file)
+        {
+            try { using (var fs = LongFile.OpenRead(file)) return fs.ReadByte() == 'P' && fs.ReadByte() == 'K'; } catch { return false; }
+        }
+
+        public static string Charset(string file)
+        {
+            try
+            {
+                using (var fs = LongFile.OpenRead(file))
+                {
+                    var h = new byte[4]; if (fs.Read(h, 0, 4) < 4 || h[0] != 'P' || h[1] != 'K') return null;
+                    int tail = (int)Math.Min(fs.Length, 65557 + 20); var t = new byte[tail];
+                    fs.Position = fs.Length - tail; Fill(fs, t, tail);
+                    int p = tail - 22; while (p >= 0 && BitConverter.ToUInt32(t, p) != 0x06054b50) p--;
+                    if (p < 0) return null;
+                    long size = BitConverter.ToUInt32(t, p + 12), off = BitConverter.ToUInt32(t, p + 16);
+                    if (off == 0xFFFFFFFF || size == 0xFFFFFFFF)
+                    {   // zip64
+                        if (p < 20 || BitConverter.ToUInt32(t, p - 20) != 0x07064b50) return null;
+                        var z = new byte[56]; fs.Position = BitConverter.ToInt64(t, p - 12); Fill(fs, z, 56);
+                        size = BitConverter.ToInt64(z, 40); off = BitConverter.ToInt64(z, 48);
+                    }
+                    else off = Math.Max(0, fs.Length - tail + p - size); // 앞에 다른 내용이 붙은 zip도
+                    if (size > 256 << 20) return null;
+                    var cd = new byte[size]; fs.Position = off; Fill(fs, cd, (int)size);
+                    bool any = false, utf8 = true, k949 = true, j932 = true;
+                    var u = new UTF8Encoding(false, true);
+                    var k = Encoding.GetEncoding(949, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback);
+                    var j = Encoding.GetEncoding(932, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback);
+                    for (int i = 0; i + 46 <= cd.Length && BitConverter.ToUInt32(cd, i) == 0x02014b50; )
+                    {
+                        int n = BitConverter.ToUInt16(cd, i + 28), x = BitConverter.ToUInt16(cd, i + 30), c = BitConverter.ToUInt16(cd, i + 32);
+                        bool ascii = true; for (int q = i + 46; q < i + 46 + n; q++) if (cd[q] >= 128) { ascii = false; break; }
+                        if (!ascii && (BitConverter.ToUInt16(cd, i + 8) & 0x800) == 0)
+                        {
+                            any = true;
+                            utf8 = utf8 && Valid(u, cd, i + 46, n); k949 = k949 && Valid(k, cd, i + 46, n); j932 = j932 && Valid(j, cd, i + 46, n);
+                        }
+                        i += 46 + n + x + c;
+                    }
+                    if (!any) return null;
+                    return utf8 ? "UTF-8" : k949 ? "CP949" : j932 ? "CP932" : "CP949";
+                }
+            }
+            catch { return null; }
+        }
+        static bool Valid(Encoding e, byte[] b, int o, int n) { try { e.GetCharCount(b, o, n); return true; } catch { return false; } }
+        static void Fill(Stream s, byte[] b, int n) { int o = 0, r; while (o < n && (r = s.Read(b, o, n - o)) > 0) o += r; }
+    }
+
+    // 260자가 넘는 경로도 되는 파일 함수 (\\?\ 사용)
+    static class LongFile
+    {
+        public struct Info { public bool Dir, Link; public long Size; public DateTime Time; }
+        public static string P(string p)
+        {
+            if (p.StartsWith(@"\\?\")) return p;
+            return p.StartsWith(@"\\") ? @"\\?\UNC\" + p.Substring(2) : @"\\?\" + p;
+        }
+        // Path.GetDirectoryName은 260자에서 오류가 나서 직접
+        public static string Parent(string p) { p = p.TrimEnd('\\'); int i = p.LastIndexOf('\\'); return i < 0 ? null : i == 2 && p[1] == ':' ? p.Substring(0, 3) : p.Substring(0, i); }
+        static Exception Win(string path) { return Win(path, Marshal.GetLastWin32Error()); }
+        static Exception Win(string path, int c)
+        {
+            if (c == 5) return new ZipError("이 위치에 쓸 권한이 없어요: " + path);
+            if (c == 112) return new ZipError("디스크 공간이 부족해요.");
+            return new ZipError(new System.ComponentModel.Win32Exception(c).Message + ": " + path);
+        }
+        public static bool Stat(string p, out Info i)
+        {
+            i = new Info(); FILE_ATTR d;
+            if (!GetFileAttributesExW(P(p), 0, out d)) return false;
+            i.Dir = (d.attr & 16) != 0; i.Link = (d.attr & 0x400) != 0 && i.Dir;
+            i.Size = ((long)d.sizeHigh << 32) | d.sizeLow;
+            i.Time = DateTime.FromFileTimeUtc(d.write); return true;
+        }
+        public static bool Exists(string p) { Info i; return Stat(p, out i); }
+        public static bool IsDir(string p) { Info i; return Stat(p, out i) && i.Dir; }
+        public static long Length(string p) { Info i; if (!Stat(p, out i)) throw new ZipError("파일을 찾을 수 없어요: " + p); return i.Size; }
+        public static FileStream OpenRead(string p)
+        {
+            var h = CreateFileW(P(p), 0x80000000, 7, IntPtr.Zero, 3, 0x08000000, IntPtr.Zero);
+            if (h.IsInvalid) throw Win(p);
+            return new FileStream(h, FileAccess.Read, 1 << 16);
+        }
+        public static FileStream Create(string p)
+        {
+            var h = CreateFileW(P(p), 0x40000000, 0, IntPtr.Zero, 2, 0x80, IntPtr.Zero);
+            if (h.IsInvalid) throw Win(p);
+            return new FileStream(h, FileAccess.Write, 1 << 16);
+        }
+        // 이미 있으면 null
+        public static FileStream CreateNew(string p)
+        {
+            var h = CreateFileW(P(p), 0x40000000, 0, IntPtr.Zero, 1, 0x80, IntPtr.Zero);
+            if (!h.IsInvalid) return new FileStream(h, FileAccess.Write, 1 << 16);
+            int c = Marshal.GetLastWin32Error();
+            if (c == 80 || c == 183 || (c == 5 && Exists(p))) return null; // 5: 같은 이름의 폴더
+            throw Win(p, c);
+        }
+        public static void CreateDirs(string p)
+        {
+            if (string.IsNullOrEmpty(p) || IsDir(p)) return;
+            CreateDirs(Parent(p));
+            if (!CreateDirectoryW(P(p), IntPtr.Zero) && !IsDir(p)) throw Win(p);
+        }
+        public static void Move(string a, string b, bool over) { if (!MoveFileExW(P(a), P(b), over ? 3 : 2)) throw Win(b); }
+        public static void Copy(string a, string b) { if (!CopyFileW(P(a), P(b), false)) throw Win(b); }
+        public static void Delete(string p) { DeleteFileW(P(p)); }
+        public static string Unique(string p)
+        {
+            if (!Exists(p)) return p;
+            string dir = Parent(p), n = Path.GetFileName(p), ext = "";
+            if (!IsDir(p)) { ext = n.EndsWith(".tar.gz", StringComparison.OrdinalIgnoreCase) ? ".tar.gz" : Path.GetExtension(n); n = n.Substring(0, n.Length - ext.Length); }
+            for (int i = 2; ; i++) { string c = Path.Combine(dir, n + " (" + i + ")" + ext); if (!Exists(c)) return c; }
+        }
+        public static List<string> Children(string dir)
+        {
+            var l = new List<string>(); FIND f; var h = FindFirstFileW(P(dir) + "\\*", out f);
+            if (h == new IntPtr(-1)) return l;
+            do { if (f.name != "." && f.name != "..") l.Add(f.name); } while (FindNextFileW(h, out f));
+            FindClose(h); l.Sort(StringComparer.OrdinalIgnoreCase); return l;
+        }
+        public static void SetFileTime(string p, DateTime utc) { SetTime(p, utc, 0x80); }
+        public static void SetDirTime(string p, DateTime utc) { SetTime(p, utc, 0x02000000); }
+        static void SetTime(string p, DateTime utc, uint flags)
+        {
+            using (var h = CreateFileW(P(p), 0x100, 7, IntPtr.Zero, 3, flags, IntPtr.Zero))
+                if (!h.IsInvalid) SetTime(h, utc);
+        }
+        public static void SetTime(SafeFileHandle h, DateTime utc) { long t; try { t = utc.ToFileTimeUtc(); } catch { return; } SetFileTimeNative(h, IntPtr.Zero, IntPtr.Zero, ref t); }
+        public static byte[] ReadZone(string p)
+        {
+            try { using (var fs = OpenRead(p + ":Zone.Identifier")) { var b = new byte[Math.Min(fs.Length, 4096)]; int n = fs.Read(b, 0, b.Length); Array.Resize(ref b, n); return n > 0 ? b : null; } }
+            catch { return null; }
+        }
+        public static void WriteZone(string p, byte[] z)
+        {
+            Info i; bool ok = Stat(p, out i);
+            try { using (var fs = Create(p + ":Zone.Identifier")) fs.Write(z, 0, z.Length); if (ok) SetFileTime(p, i.Time); } catch { } // FAT 등은 지원 안 함
+        }
+
+        [StructLayout(LayoutKind.Sequential, Pack = 4)] struct FILE_ATTR { public uint attr; public long create, access, write; public uint sizeHigh, sizeLow; }
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode, Pack = 4)]
+        struct FIND { public uint attr; public long create, access, write; public uint sizeHigh, sizeLow, r0, r1; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string name; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 14)] public string alt; }
+        const string K = "kernel32.dll";
+        [DllImport(K, CharSet = CharSet.Unicode, SetLastError = true)] static extern bool GetFileAttributesExW(string p, int level, out FILE_ATTR d);
+        [DllImport(K, CharSet = CharSet.Unicode, SetLastError = true)] static extern SafeFileHandle CreateFileW(string p, uint access, uint share, IntPtr sec, uint disp, uint flags, IntPtr t);
+        [DllImport(K, CharSet = CharSet.Unicode, SetLastError = true)] static extern bool CreateDirectoryW(string p, IntPtr s);
+        [DllImport(K, CharSet = CharSet.Unicode, SetLastError = true)] static extern bool MoveFileExW(string a, string b, int f);
+        [DllImport(K, CharSet = CharSet.Unicode, SetLastError = true)] static extern bool CopyFileW(string a, string b, bool fail);
+        [DllImport(K, CharSet = CharSet.Unicode, SetLastError = true)] static extern bool DeleteFileW(string p);
+        [DllImport(K, CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr FindFirstFileW(string p, out FIND f);
+        [DllImport(K, CharSet = CharSet.Unicode, SetLastError = true)] static extern bool FindNextFileW(IntPtr h, out FIND f);
+        [DllImport(K)] static extern bool FindClose(IntPtr h);
+        [DllImport(K, EntryPoint = "SetFileTime")] static extern bool SetFileTimeNative(SafeFileHandle h, IntPtr c, IntPtr a, ref long w);
+    }
+}

@@ -21,6 +21,7 @@ namespace SGCtoys
         [DataMember] public bool BrightnessEnabled;
         [DataMember] public bool TaskbarWheelVolume;   // TaskbarTweaks: 작업 표시줄 휠 = 음량
         [DataMember] public bool TaskbarMiddleClose;   // TaskbarTweaks: 가운데 클릭 = 창 닫기
+        [DataMember] public bool ZipEnabled;           // ZipDeck: 탐색기 우클릭 압축·풀기 메뉴
         [DataMember] public bool LightingWithMonitorOff; // Lighting: 모니터 끄기 때 팬·그래픽카드 조명도 끄기
 
         // ---- 공통 ----
@@ -60,6 +61,7 @@ namespace SGCtoys
             BrightnessEnabled = true;
             TaskbarWheelVolume = true;
             TaskbarMiddleClose = true;
+            ZipEnabled = true;
             LightingWithMonitorOff = true;
             ExcludedProcesses = new List<string> { "EternalReturn.exe" };
             VolumeStep = 2;
