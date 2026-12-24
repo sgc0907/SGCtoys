@@ -54,6 +54,7 @@ namespace SGCtoys
             pages["zip"] = BuildZip;
             pages["lingo"] = BuildLingo;
             pages["record"] = BuildRecord;
+            pages["song"] = BuildSong;
 
             // Dock=Top은 나중에 추가한 것이 위로 가므로 역순으로 추가
             AddNav("lighting", "\uE781", "Lighting", null);
@@ -63,6 +64,7 @@ namespace SGCtoys
             AddNav("zip", "\uF012", "ZipDeck", () => Settings.Current.ZipEnabled);
             AddNav("record", "\uE714", "RecDeck", () => Settings.Current.RecordEnabled);
             AddNav("paste", "\uE722", "SnapClip·PasteDrop", () => Settings.Current.PasteImageEnabled || Settings.Current.CaptureEnabled);
+            AddNav("song", "\uE8D6", "SongDeck", () => Settings.Current.SongEnabled);
             AddNav("volume", "\uE767", "VolumeFlyout", () => Settings.Current.VolumeOsdEnabled);
             AddNav("keylayer", "\uE765", "KeyLayer", () => Settings.Current.KeyLayerEnabled);
             AddNav("general", "\uE713", "일반", null);
@@ -322,6 +324,8 @@ namespace SGCtoys
                 () => Settings.Current.ZipEnabled, v => Settings.Current.ZipEnabled = v));
             page.Controls.Add(ModuleCard("\uE714", "RecDeck", "화면 영역·창·모니터를 소리와 함께 mp4로 녹화 (반디캠 대체)",
                 () => Settings.Current.RecordEnabled, v => Settings.Current.RecordEnabled = v));
+            page.Controls.Add(ModuleCard("\uE8D6", "SongDeck", "재생 중인 곡을 작업 표시줄과 화면 위쪽에 표시 (FluentFlyout 대체)",
+                () => Settings.Current.SongEnabled, v => Settings.Current.SongEnabled = v));
             page.Controls.Add(ModuleCard("\uE9D9", "CatMeter", "CPU를 많이 쓸수록 빨리 달리는 트레이 고양이. 마우스를 올리면 CPU·RAM·GPU 표시 (RunCat 대체)",
                 () => Settings.Current.CatMeterEnabled, v => Settings.Current.CatMeterEnabled = v));
             page.Controls.Add(ModuleCard("\uE8C1", "LingoDeck", "글을 고르고 Ctrl+C를 두 번 누르면 PC 안에서 번역 (DeepL 대체)",
