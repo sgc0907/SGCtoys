@@ -1,6 +1,7 @@
 // SGCtoys: 개인용 Windows 도구 모음 (KeyLayer, 볼륨 표시, 이미지 붙여넣기, 화면 캡처, VPN)
 // 빌드: build.cmd (Windows 기본 .NET Framework 4 컴파일러, 추가 설치 불필요)
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
@@ -76,7 +77,7 @@ namespace SGCtoys
                 if (vpnToggle || mixer || bright) fromStartup = true; // 처음 실행이면 대시보드 없이 켜고 바로 연결
                 // 부팅 직후 다른 시작 프로그램들과 경쟁해도 먼저 돌도록 높은 우선순위
                 try { System.Diagnostics.Process.GetCurrentProcess().PriorityClass = System.Diagnostics.ProcessPriorityClass.High; } catch { }
-                Application.EnableVisualStyles();
+                Application.AddMessageFilter(new CloseKey()); Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
                 Settings.Load();
                 int sinceProc = 0; try { sinceProc = (int)(DateTime.Now - System.Diagnostics.Process.GetCurrentProcess().StartTime).TotalMilliseconds; } catch { }
@@ -252,6 +253,7 @@ namespace SGCtoys
             Record.Reload(s.RecordHotkey);
             Record.SetEnabled(s.RecordEnabled);
             Find.Reload(s.FindHotkey); Find.SetEnabled(s.FindEnabled);
+            FarKeys.Reload(new[] { new KeyValuePair<string, Action>(s.FindEnabled ? s.FindHotkey : null, () => RunOnUi(Find.Toggle)), new KeyValuePair<string, Action>(s.CaptureEnabled ? "F1" : null, () => RunOnUi(Capture.Start)), new KeyValuePair<string, Action>(s.RecordEnabled ? s.RecordHotkey : null, () => RunOnUi(Record.Toggle)) }, s.KeyLayerEnabled, s.ExcludedProcesses);
             recordItem.Visible = s.RecordEnabled;
             recordItem.ShortcutKeyDisplayString = s.RecordHotkey;
             bool view = s.ViewEnabled; ThreadPool.QueueUserWorkItem(_ => { try { lock (typeof(ViewShell)) ViewShell.Apply(view); } catch (Exception e) { StartLog("view menu: " + e.Message); } });

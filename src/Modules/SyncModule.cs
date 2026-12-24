@@ -196,7 +196,7 @@ namespace SGCtoys
         {
             var h = Handle; using (var g = CreateGraphics()) s = g.DpiX / 96f; name = new Font(Ui.FontName, 14 * s, GraphicsUnit.Pixel); small = new Font(Ui.FontName, 12 * s, GraphicsUnit.Pixel); title = new Font(Ui.Noto ? "Noto Sans KR Medium" : Ui.FontName, 15 * s, GraphicsUnit.Pixel); glyph = new Font(Ui.IconFontName, 16 * s, GraphicsUnit.Pixel);
             int r = 2; Native.DwmSetWindowAttribute(h, 33, ref r, 4); int b = ColorTranslator.ToWin32(theme.Border); Native.DwmSetWindowAttribute(h, 34, ref b, 4);
-            var a = Screen.PrimaryScreen.WorkingArea; int side = S(Wd + 24); back.Take(new Rectangle(a.Right - side, a.Top, side, a.Height), s); Place(); shown = DateTime.UtcNow; Show(); Win.Activate(Handle); tick.Start();
+            var a = Screen.PrimaryScreen.WorkingArea; int side = S(Wd + 24); back.Take(new Rectangle(a.Right - side, a.Top, side, a.Height), s); Place(); shown = DateTime.UtcNow; Ghost.Rise(this, 10 * s); Show(); Win.Activate(Handle); tick.Start();
         }
         int S(float v) { return (int)Math.Round(v * s); }
         void Place() { var a = Screen.PrimaryScreen.WorkingArea; int h = Math.Min(S(Head + N.Folders.Count * RowH + (N.Devices.Count > 0 ? 28 + N.Devices.Count * DevH : 0) + Foot), a.Height - S(24)), w = S(Wd); var r = new Rectangle(a.Right - w - S(12), a.Bottom - h - S(12), w, h); if (Bounds != r) Bounds = r; }

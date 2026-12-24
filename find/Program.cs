@@ -25,7 +25,7 @@ namespace SGCfind
             try
             {
                 if (a.Length > 0 && a[0] == "--install") return Install(a[1]); if (a.Length > 0 && a[0] == "--remove") return Remove();
-                if (a.Length > 1 && a[0] == "--serve") { Serve(a[1]); return 0; }
+                if (a.Length > 2 && a[0] == "--keys") { Keys.Run(a[1], int.Parse(a[2])); return 0; } if (a.Length > 1 && a[0] == "--serve") { Serve(a[1]); return 0; }
             }
             catch (Exception e) { Log("" + e); Console.Error.WriteLine(e); return 1; } return 2;
         }
@@ -44,12 +44,12 @@ namespace SGCfind
         static void Serve(string user)
         {
             bool mine; var mx = new Mutex(true, @"Global\SGCtoys.Find", out mine); if (!mine) return; try { log = new StreamWriter(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "find.log"), false, Encoding.UTF8); } catch (Exception) { } AppDomain.CurrentDomain.UnhandledException += (s, e) => Log("CRASH " + e.ExceptionObject);
-            new Thread(Load) { IsBackground = true }.Start(); string sid = new SecurityIdentifier(user).Value, sddl = "D:P(A;;GA;;;SY)(A;;GRGW;;;" + sid + ")S:(ML;;NW;;;ME)"; bool first = true; // 이 사용자만, 보통 권한 프로그램도 물을 수 있게
-            while (true)
-            {
-                var sa = new SA(); sa.n = Marshal.SizeOf(sa); if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl, 1, out sa.sd, IntPtr.Zero)) throw new System.ComponentModel.Win32Exception(); var h = CreateNamedPipeW(Pipe, 0x40000003u | (first ? 0x00080000u : 0), 8 /*다른 PC에서는 못 들어온다*/, 255, 1 << 16, 1 << 16, 0, ref sa); LocalFree(sa.sd); if (h.IsInvalid) throw new System.ComponentModel.Win32Exception(); first = false;
-                var p = new NamedPipeServerStream(PipeDirection.InOut, true, false, h); p.WaitForConnection(); new Thread(() => Talk(p)) { IsBackground = true }.Start();
-            }
+            new Thread(Load) { IsBackground = true }.Start(); string sid = new SecurityIdentifier(user).Value; Keys.Keep(sid); bool first = true;
+            while (true) { var p = Open(Pipe, sid, first); first = false; p.WaitForConnection(); new Thread(() => Talk(p)) { IsBackground = true }.Start(); }
+        }
+        public static NamedPipeServerStream Open(string name, string sid, bool first) // 이 사용자만, 보통 권한 프로그램도 물을 수 있게
+        {
+            var sa = new SA(); sa.n = Marshal.SizeOf(sa); if (!ConvertStringSecurityDescriptorToSecurityDescriptorW("D:P(A;;GA;;;SY)(A;;GRGW;;;" + sid + ")S:(ML;;NW;;;ME)", 1, out sa.sd, IntPtr.Zero)) throw new System.ComponentModel.Win32Exception(); var h = CreateNamedPipeW(name, 0x40000003u | (first ? 0x00080000u : 0), 8 /*다른 PC에서는 못 들어온다*/, 255, 1 << 16, 1 << 16, 0, ref sa); LocalFree(sa.sd); if (h.IsInvalid) throw new System.ComponentModel.Win32Exception(); return new NamedPipeServerStream(PipeDirection.InOut, true, false, h);
         }
         static void Load()
         {

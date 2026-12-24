@@ -127,6 +127,62 @@ namespace SGCtoys
         }
     }
 
+    // 투명도가 있는 그림을 창으로 올린다. 살짝 줄이고 흐리게 할 수 있어서 나타나고 사라지는 움직임에 쓴다
+    class Sheet : IDisposable
+    {
+        IntPtr mem, dib, old, bits; Bitmap face; Size z; int[] from, to;
+        public void Push(IntPtr hwnd, Point at, Bitmap src, float scale, PointF pin, float alpha)
+        {
+            if (face == null || z != src.Size) { Dispose(); z = src.Size; IntPtr dc = GetDC(IntPtr.Zero); var b = new BMI { size = 40, w = z.Width, h = -z.Height, planes = 1, bpp = 32 }; mem = CreateCompatibleDC(dc); dib = CreateDIBSection(dc, ref b, 0, out bits, IntPtr.Zero, 0); old = SelectObject(mem, dib); ReleaseDC(IntPtr.Zero, dc); face = new Bitmap(z.Width, z.Height, z.Width * 4, PixelFormat.Format32bppPArgb, bits); }
+            // GDI+로 줄이면 한 장에 20ms가 걸려 끊겨 보인다. 네 점을 섞는 계산을 줄마다 나눠서 한다
+            int w = z.Width, h = z.Height; if (from == null || from.Length != w * h) { from = new int[w * h]; to = new int[w * h]; } var l = src.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.ReadOnly, PixelFormat.Format32bppPArgb); Marshal.Copy(l.Scan0, from, 0, from.Length); src.UnlockBits(l);
+            if (scale > .9995f) Marshal.Copy(from, 0, bits, from.Length);
+            else
+            {
+                int[] p = from, q = to; int inc = (int)(65536 / scale), x0 = (int)((pin.X - (pin.X - .5f) / scale - .5f) * 65536), y0 = (int)((pin.Y - (pin.Y - .5f) / scale - .5f) * 65536);
+                System.Threading.Tasks.Parallel.For(0, h, y =>
+                {
+                    int at0 = y * w; long sy = y0 + (long)y * inc; int iy = (int)(sy >> 16); if (iy < 0 || iy >= h - 1) { Array.Clear(q, at0, w); return; } uint fy = (uint)(sy >> 8 & 255); int r = iy * w, sx = x0;
+                    for (int x = 0; x < w; x++, sx += inc)
+                    {
+                        int ix = sx >> 16; if (ix < 0 || ix >= w - 1) { q[at0 + x] = 0; continue; } int i = r + ix; uint c0 = (uint)p[i], c1 = (uint)p[i + 1], c2 = (uint)p[i + w], c3 = (uint)p[i + w + 1]; if ((c0 | c1 | c2 | c3) == 0) { q[at0 + x] = 0; continue; }
+                        uint fx = (uint)(sx >> 8 & 255), d = fx * fy >> 8, c = fy - d, b = fx - d, a = 256 - b - c - d; const uint M = 0xFF00FF;
+                        q[at0 + x] = (int)(((c0 & M) * a + (c1 & M) * b + (c2 & M) * c + (c3 & M) * d >> 8 & M) | ((c0 >> 8 & M) * a + (c1 >> 8 & M) * b + (c2 >> 8 & M) * c + (c3 >> 8 & M) * d & 0xFF00FF00));
+                    }
+                }); Marshal.Copy(to, 0, bits, to.Length);
+            }
+            var o = Point.Empty; var f = new BLEND { alpha = (byte)Math.Max(0, Math.Min(255, alpha * 255)), fmt = 1 }; UpdateLayeredWindow(hwnd, IntPtr.Zero, ref at, ref z, mem, ref o, 0, ref f, 2);
+        }
+        public void Dispose() { if (face == null) return; face.Dispose(); face = null; SelectObject(mem, old); DeleteObject(dib); DeleteDC(mem); }
+        [StructLayout(LayoutKind.Sequential, Pack = 1)] struct BLEND { public byte op, flags, alpha, fmt; } [StructLayout(LayoutKind.Sequential)] struct BMI { public int size, w, h; public short planes, bpp; public int comp, img, xp, yp, used, imp, pal; }
+        [DllImport("user32.dll")] static extern bool UpdateLayeredWindow(IntPtr h, IntPtr dst, ref Point p, ref Size z, IntPtr src, ref Point o, int key, ref BLEND b, int fl); [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr h); [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr h, IntPtr dc);
+        [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr h); [DllImport("gdi32.dll")] static extern IntPtr CreateDIBSection(IntPtr h, ref BMI b, uint u, out IntPtr bits, IntPtr s, uint o); [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr h, IntPtr o); [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr o); [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr h);
+    }
+
+    // 닫힌 창의 마지막 모습. 창은 바로 닫히고(다음 조작을 막지 않게) 이 그림만 잠깐 작아지며 사라진다. 클릭은 뒤로 지나간다
+    class Ghost : Form
+    {
+        static Ghost last; readonly Bitmap src; readonly Point at; readonly PointF pin; readonly float drop; readonly Sheet sheet = new Sheet(); readonly Spring x = new Spring(); readonly Motion move;
+        Ghost(Bitmap b, Point at, PointF pin, float drop) { src = b; this.at = at; this.pin = pin; this.drop = drop; FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual; Bounds = new Rectangle(at, b.Size); x.Set(1); move = new Motion(this, dt => { x.Step(dt, .17f, .02f); if (x.Still) { Close(); return false; } Draw(); return true; }); }
+        protected override CreateParams CreateParams { get { var c = base.CreateParams; c.ExStyle |= 0x080800A8; return c; } } protected override bool ShowWithoutActivation { get { return true; } }
+        void Draw() { sheet.Push(Handle, new Point(at.X, at.Y + (int)Math.Round(drop * (1 - x.X))), src, drop != 0 ? 1 : .96f + .04f * x.X, pin, x.X); }
+        protected override void OnFormClosed(FormClosedEventArgs e) { base.OnFormClosed(e); if (last == this) last = null; sheet.Dispose(); src.Dispose(); }
+        public static bool Kill() { if (last == null) return false; last.Close(); return true; }
+        public static void Fade(Bitmap b, Point at, PointF pin, float drop) { Kill(); if (Motion.Calm) { b.Dispose(); return; } var g = last = new Ghost(b, at, pin, drop); var h = g.Handle; g.Draw(); g.Show(); g.x.T = 0; g.move.Go(); }
+
+        // 떠 있는 창: Show 바로 앞에서 부른다. from만큼 떨어진 곳에서 떠오르며 나타나고, 닫으면 그쪽으로 사라진다
+        public static void Rise(Form f, float from)
+        {
+            Kill(); f.FormClosing += delegate { if (!f.Visible || f.Opacity < .2 || f.Width < 1) return; var b = new Bitmap(f.Width, f.Height, PixelFormat.Format32bppPArgb); using (var t = new Bitmap(f.Width, f.Height)) { f.DrawToBitmap(t, new Rectangle(Point.Empty, f.Size)); using (var g = Graphics.FromImage(b)) using (var p = Ui.RoundRect(new RectangleF(0, 0, f.Width, f.Height), 8 * f.Width / 360f > 12 ? 12 : 8)) using (var br = new TextureBrush(t)) { g.SmoothingMode = SmoothingMode.AntiAlias; g.FillPath(br, p); } } Fade(b, f.Location, PointF.Empty, from * .6f); };
+            if (Motion.Calm) return; f.Opacity = 0; EventHandler go = null; go = delegate { if (!f.Visible) return; f.VisibleChanged -= go; Come(f, from); }; f.VisibleChanged += go;
+        }
+        static void Come(Form f, float from)
+        {
+            var v = new Spring { T = 1 }; int off = (int)Math.Round(from), y = f.Top + off; f.Top = y;
+            new Motion(f, dt => { v.Step(dt, .30f, .004f); int n = (int)Math.Round(from * (1 - v.X)); if (n != off) { if (f.Top == y) f.Top = y = y - off + n; else y = f.Top; off = n; } f.Opacity = v.Still ? 1 : Math.Min(1, v.X * 1.5f); return !v.Still; }).Go(); // 도중에 다른 까닭으로 자리가 바뀌면 그 자리를 따른다
+        }
+    }
+
     // 직접 그리는 단추 줄용: 누르는 순간 눌리고 뗄 때 실행, 벗어나면 취소
     class Pressing
     {

@@ -1,5 +1,22 @@
 # Windhawk 모드 분석: SGCtoys로 옮길 수 있을까
 
+## 다시 확인 (2026-12-24): 완전 대체가 될까
+
+처음 있던 14개 가운데 볼륨 휠과 가운데 클릭 닫기는 이미 SGCtoys로 옮겼고, 지금 켜진 모드는 11개다.
+
+| 묶음 | 모드 | Windhawk 없이 되나 | 근거 |
+|---|---|---|---|
+| 밖에서 가능 | notifications-placement | **된다** | Windows Sandbox에서 보통 권한 프로그램으로 알림 창("새 알림")을 오른쪽 위로 옮겼고 0.5초 뒤에도 그대로였다. 아래 표의 "어려움"은 틀린 판단이었다. 옮기기 전 자리가 잠깐 보이는지, 여러 알림이 쌓일 때는 아직 보지 않음 |
+| 밖에서 가능 | slick-window-arrangement | 자석 붙기는 될 것으로 봄, 미끄러짐은 시험 전 | 창 위치를 밖에서 바꾸는 일. 직접 해 보지는 않음 |
+| 작업 표시줄을 새로 만들면 | taskbar-clock-customization, taskbar-dock-animation, taskbar-icon-size, taskbar-notification-icon-spacing, taskbar-start-button-position, taskbar-tray-system-icon-tweaks, windows-11-taskbar-styler | 하나씩은 안 되고 **7개를 한꺼번에** 대체 | 우리가 그리는 막대라 높이·시계·간격은 마음대로. C#으로 만든 RetroBar가 실제 예. 다른 앱의 트레이 아이콘 받기, 창 목록·미리 보기·점프 목록, 원래 작업 표시줄 숨기기를 모두 새로 만들어야 하고, RetroBar도 최근 Windows 업데이트로 숨기기에 문제가 생겼다고 안내한다 |
+| 안 됨 | explorer-details-better-file-sizes, windows-11-notification-center-styler | 탐색기와 알림 센터 안쪽을 바꾸는 일 | 비슷한 창을 따로 만들 수는 있어도 원래 화면은 못 바꾼다 |
+
+- 그래서 **완전 대체는 안 된다.** 폴더 크기 열과 알림 센터 테마를 포기하고 작업 표시줄까지 새로 만들면 Windhawk를 지울 수 있다.
+- Windhawk는 프로세스마다 2MB쯤이라 지워도 메모리는 거의 늘지 않는다. 다만 Windows 업데이트가 모드를 깨뜨리는 일이 있다(2026년 11월 KB5132061).
+- 추천 순서: 알림 위치 → 자석 붙기를 옮기고, 작업 표시줄은 모양을 먼저 정한 뒤 따로 결정.
+
+아래는 12월 19일에 쓴 처음 분석.
+
 조사일 2026-12-19. 설치된 모드 14개 (13개 켜짐, `windows-11-taskbar-styler`는 꺼짐).
 
 ## 먼저 알아둘 점

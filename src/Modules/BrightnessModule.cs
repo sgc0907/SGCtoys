@@ -356,7 +356,7 @@ namespace SGCtoys
             int border = ColorTranslator.ToWin32(theme.Border); Native.DwmSetWindowAttribute(Handle, 34, ref border, 4); var wa = Screen.PrimaryScreen.WorkingArea; int side = (int)((Wd + 24) * s); back.Take(new Rectangle(wa.Right - side, wa.Top, side, wa.Height), s);
             Layout2();
             shownAt = DateTime.Now;
-            Show();
+            Ghost.Rise(this, 10 * s); Show();
             Win.Activate(Handle);
             tick.Start();
 

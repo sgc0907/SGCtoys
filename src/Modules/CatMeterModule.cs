@@ -196,7 +196,7 @@ namespace SGCtoys
         {
             last = at = p; var h = Handle; using (var g = CreateGraphics()) s = g.DpiX / 96f; font = new Font(OsdTheme.TextFontName, 13f * s, GraphicsUnit.Pixel);
             int round = 2; Native.DwmSetWindowAttribute(h, 33, ref round, 4); int border = ColorTranslator.ToWin32(theme.Border); Native.DwmSetWindowAttribute(h, 34, ref border, 4);
-            var wa = Screen.FromPoint(at).WorkingArea; int side = (int)((Wd + 40) * s), tall = (int)((4 * RowH + Pad + 80) * s); back.Take(Rectangle.Intersect(wa, new Rectangle(Math.Max(wa.Left, Math.Min(at.X - side / 2, wa.Right - side)), Math.Max(wa.Top, wa.Bottom - tall), side, tall)), s); Place(); Show(); watch.Start();
+            var wa = Screen.FromPoint(at).WorkingArea; int side = (int)((Wd + 40) * s), tall = (int)((4 * RowH + Pad + 80) * s); back.Take(Rectangle.Intersect(wa, new Rectangle(Math.Max(wa.Left, Math.Min(at.X - side / 2, wa.Right - side)), Math.Max(wa.Top, wa.Bottom - tall), side, tall)), s); Place(); Ghost.Rise(this, 8 * s); Show(); watch.Start();
             new Thread(() => { while (!closing) { var g = Meter.ReadGpu(); try { BeginInvoke((Action)(() => { bool grow = g.Ok != gpu.Ok; gpu = g; if (grow) Place(); Invalidate(); })); } catch { return; } for (int i = 0; i < 10 && !closing; i++) Thread.Sleep(100); } }) { IsBackground = true, Name = "CatMeter gpu" }.Start();
         }
         void Place()

@@ -49,7 +49,7 @@ namespace SGCtoys
         // 훅이 살아 있는지 감시: Windows의 마지막 입력 시각(GetLastInputInfo)이 우리 훅이 본 마지막 이벤트보다 뒤면
         // 그 입력이 우리 훅을 거치지 않은 것 = 훅이 떼인 것 → 등록된 다시 걸기를 실행. 0.025초마다 확인(가벼움).
         static readonly System.Collections.Generic.List<Action> reattach = new System.Collections.Generic.List<Action>();
-        static uint lastSeen = (uint)Environment.TickCount;
+        static uint lastSeen = (uint)Environment.TickCount, seenBefore;
         static int missed;
         public static int Reattached;
         public static void Seen(uint time) { lastSeen = time; }
@@ -73,9 +73,9 @@ namespace SGCtoys
                 {
                     var li = new LASTINPUTINFO { cbSize = 8 };
                     if (!GetLastInputInfo(ref li)) return;
-                    if ((int)(li.dwTime - lastSeen) > 0) missed++; else missed = 0;
+                    if ((int)(li.dwTime - lastSeen) > 0) missed = lastSeen == seenBefore ? missed + 1 : 1; else missed = 0; seenBefore = lastSeen; // 그사이 하나라도 봤으면 훅은 살아 있고 조금 늦을 뿐
                     if (missed < 2) return; // 콜백이 막 도는 중일 수 있어 두 번 연속일 때만
-                    missed = 0; lastSeen = li.dwTime; Reattached++;
+                    missed = 0; lastSeen = li.dwTime; if (Environment.TickCount - FarKeys.Fired < 1000 || Elevated.Blind()) return; Reattached++; // 관리자 창 앞에서는 다시 걸어도 받지 못한다
                     foreach (var r in reattach) { try { r(); } catch { } }
                     SgcApp.StartLog("hooks reattached (missed input)");
                 };
@@ -176,13 +176,15 @@ namespace SGCtoys
             return lastSwallowed ? (IntPtr)1 : Native.CallNextHookEx(IntPtr.Zero, nCode, wParam, lParam);
         }
 
-        static uint lastTime, lastVk, lastFlags; static int lastMsg; static bool lastSwallowed;
+        static readonly uint[] downAt = new uint[256]; static readonly uint repeatGap = (uint)((System.Windows.Forms.SystemInformation.KeyboardDelay + 1) * 250 + 150); static uint lastTime, lastVk, lastFlags; static int lastMsg; static bool lastSwallowed;
 
         static bool Decide(Native.KBDLLHOOKSTRUCT k, int msg)
         {
             bool up = msg == 0x0101 || msg == 0x0105; // WM_KEYUP, WM_SYSKEYUP
             int vk = (int)k.vkCode;
             bool excluded = IsExcludedForeground();
+            // 뗌을 놓치면(그사이 관리자 창이 앞에 오는 등) 모듈은 아직 눌린 줄 알고 다음 누름을 반복 입력으로 본다. 반복보다 오래 쉬었다 온 누름이면 먼저 뗀 것으로 알린다
+            if (vk < 256) { uint was = downAt[vk]; downAt[vk] = up ? 0 : Math.Max(1, k.time); if (!up && was != 0 && k.time - was > repeatGap) foreach (var m in modules) if (m.Enabled) try { m.OnKey(vk, true, excluded); } catch { } }
 
             foreach (var m in modules)
             {
