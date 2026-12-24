@@ -108,6 +108,7 @@ namespace SGCtoys
                 if (k != null && (k.GetValue("") as string) == Prog(x))
                 {
                     string prev; using (var p = Registry.CurrentUser.OpenSubKey(@"Software\SGCtoys\ZipPrevious")) prev = p == null ? null : p.GetValue(x) as string;
+                    if (prev != null) using (var c = Registry.ClassesRoot.OpenSubKey(prev)) if (c == null) prev = null; // 그새 지워진 프로그램(반디집 등)
                     if (prev == null) k.DeleteValue("", false); else k.SetValue("", prev);
                 }
         }
