@@ -13,7 +13,7 @@ namespace SGCtoys
     class DockApp
     {
         public string Key, Name, Launch, Aumid = "", Exe = "", Pin; public Bitmap Icon; public readonly List<IntPtr> Windows = new List<IntPtr>(); public bool Pinned { get { return Pin != null; } } public bool Plain = true; public int Special; // 1 시작, 2 휴지통
-        public readonly Spring Size = new Spring(), Slide = new Spring(), Zoom = new Spring { X = 1, T = 1 }; public bool Gone, Alert; public float Hop; public int HopLeft; public int LaunchedAt;
+        public readonly Spring Size = new Spring(), Slide = new Spring(); public bool Gone, Alert; public float Hop; public int HopLeft; public int LaunchedAt;
     }
 
     static class DockApps

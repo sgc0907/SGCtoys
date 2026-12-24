@@ -14,7 +14,7 @@ namespace SGCtoys
         public string Id { get { return "Record"; } }
         public string Name { get { return "RecDeck"; } }
         public bool Enabled { get; private set; }
-        readonly Action<Action> ui; ShortcutStep hot; int heldVk; volatile bool recording;
+        readonly Action<Action> ui; ShortcutStep hot; int heldVk; volatile bool recording; public bool Recording { get { return recording; } }
         CaptureOverlay overlay; Recorder rec; RecordBar bar;
 
         public RecordModule(Action<Action> ui) { this.ui = ui; }
