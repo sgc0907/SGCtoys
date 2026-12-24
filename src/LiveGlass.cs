@@ -14,37 +14,52 @@ namespace SGCtoys
     class LiveGlass
     {
         class Job { public Rectangle Strip; public Rectangle[] Look; public IntPtr[] Hide; public float Blur; }
-        readonly Control ui; readonly float s; readonly Action<Glass, Rectangle> got; readonly AutoResetEvent wake = new AutoResetEvent(false); volatile Job job; volatile bool ended, held; int waiting; long hot, moved; public volatile bool Broken; public bool Works; public static int Seen, Made; // 읽은 수, 바뀐 수 (시험용)
-        public LiveGlass(Control ui, float s, Action<Glass, Rectangle> got) { this.ui = ui; this.s = s; this.got = got; var t = new Thread(Loop) { IsBackground = true, Name = "LiveGlass", Priority = ThreadPriority.AboveNormal }; t.SetApartmentState(ApartmentState.STA); t.Start(); }
-        // strip을 읽되 look 안이 바뀌었을 때만 알린다. hide는 우리 창
-        public void Set(Rectangle strip, Rectangle[] look, IntPtr[] hide) { job = new Job { Strip = strip, Look = look, Hide = hide, Blur = GlassLook.Blur }; wake.Set(); }
-        public void Pause() { job = null; } public void End() { ended = true; wake.Set(); }
-        public void Hurry(bool on) { held = on; Interlocked.Exchange(ref moved, Environment.TickCount); if (on) wake.Set(); } // 창을 끌기 시작했다 / 놓았다
-
-        IntPtr host, mag; Callback back; int[] now, old; int nw, nh; bool fresh; Rectangle size; IntPtr[] hidden = new IntPtr[0];
-        void Loop()
+        // 돋보기 콜백은 프로그램에서 한 스레드만 등록할 수 있다. 그래서 창이 여럿이어도 스레드 하나가 차례로 읽는다
+        static readonly List<LiveGlass> all = new List<LiveGlass>(); static readonly AutoResetEvent wake = new AutoResetEvent(false); static Thread loop; static bool dead;
+        readonly Control ui; readonly float s; readonly Action<Glass, Rectangle> got; volatile Job job; volatile bool ended, held, poke; int waiting; long hot, moved; public volatile bool Broken; public bool Works; public static int Seen, Made; // 읽은 수, 바뀐 수 (시험용)
+        public LiveGlass(Control ui, float s, Action<Glass, Rectangle> got)
         {
-            var a = new Glass(); var b = new Glass(); bool first = true; Rectangle was = Rectangle.Empty; float blur = -1; var sw = new Stopwatch(); try
+            this.ui = ui; this.s = s; this.got = got; lock (all) { if (dead) { Broken = true; return; } all.Add(this); if (loop == null) { loop = new Thread(Loop) { IsBackground = true, Name = "LiveGlass", Priority = ThreadPriority.AboveNormal }; loop.SetApartmentState(ApartmentState.STA); loop.Start(); } } Poke();
+        }
+        void Poke() { poke = true; wake.Set(); }
+        // strip을 읽되 look 안이 바뀌었을 때만 알린다. hide는 우리 창
+        public void Set(Rectangle strip, Rectangle[] look, IntPtr[] hide) { job = new Job { Strip = strip, Look = look, Hide = hide, Blur = GlassLook.Blur }; Poke(); }
+        public void Pause() { job = null; } public void End() { ended = true; Poke(); }
+        public void Hurry(bool on) { held = on; Interlocked.Exchange(ref moved, Environment.TickCount); if (on) Poke(); } // 창을 끌기 시작했다 / 놓았다
+
+        IntPtr host, mag; Callback back; int[] now, old; int nw, nh, misses, due; bool fresh, first = true; Rectangle size, was; float blur = -1; IntPtr[] hidden = new IntPtr[0]; readonly Glass a = new Glass(), b = new Glass(); readonly Stopwatch sw = new Stopwatch();
+        static void Loop()
+        {
+            bool ok = false; try { ok = MagInitialize(); } catch (Exception e) { SgcApp.StartLog("live glass: " + e.Message); }
+            if (!ok) { lock (all) { dead = true; foreach (var g in all) g.Broken = true; all.Clear(); } return; }
+            while (true)
             {
-                if (!MagInitialize()) { Broken = true; return; } host = CreateWindowExW(0x08080080, "Static", "SGCtoys glass", unchecked((int)0x80000000), 0, 0, 16, 16, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero); mag = CreateWindowExW(0, "Magnifier", "", 0x50000000, 0, 0, 16, 16, host, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero); back = Took; if (mag == IntPtr.Zero || !MagSetImageScalingCallback(mag, back)) { Broken = true; return; }
-                int misses = 0; while (!ended)
+                LiveGlass[] l; lock (all) l = all.ToArray(); int rest = l.Length == 0 ? Timeout.Infinite : 500;
+                foreach (var g in l)
                 {
-                    var j = job; if (j == null) { was = Rectangle.Empty; wake.WaitOne(500); Pump(); continue; } sw.Restart();
-                    if (size.Size != j.Strip.Size) { size = j.Strip; SetWindowPos(host, IntPtr.Zero, 0, 0, size.Width, size.Height, 0x16); SetWindowPos(mag, IntPtr.Zero, 0, 0, size.Width, size.Height, 0x16); }
-                    if (!Same(hidden, j.Hide)) { hidden = j.Hide; MagSetWindowFilterList(mag, 0, hidden.Length, hidden); } fresh = false; bool ok = MagSetWindowSource(mag, new RECT5 { L = j.Strip.Left, T = j.Strip.Top, R = j.Strip.Right, B = j.Strip.Bottom }) && fresh && nw == j.Strip.Width && nh == j.Strip.Height; Seen++;
-                    if (!ok) { if (++misses > 20 && !Works) { Broken = true; return; } wake.WaitOne(200); Pump(); continue; } misses = 0; Works = true; // 잠금 화면에서는 잠깐 읽히지 않는다
-                    if (was != j.Strip || blur != j.Blur || Changed(j))
-                    {
-                        hot = Environment.TickCount; if (Interlocked.CompareExchange(ref waiting, 1, 0) == 0)
-                        {
-                            was = j.Strip; blur = j.Blur; Made++; var g = first ? a : b; first = !first; g.Use(now, nw, nh, s); var t = now; now = old; old = t; var r = j.Strip; try { ui.BeginInvoke((Action)(() => { try { if (job != null) got(g, r); } finally { try { ui.BeginInvoke((Action)(() => { waiting = 0; })); } catch (InvalidOperationException) { waiting = 0; } } })); } catch (InvalidOperationException) { return; }
-                        }
-                    }
-                    int now1 = Environment.TickCount, rest = (held || unchecked(now1 - (int)moved) < 400 ? 16 : unchecked(now1 - (int)hot) < 400 ? 50 : 125) - (int)sw.ElapsedMilliseconds; if (rest > 0) wake.WaitOne(rest); Pump();
+                    if (g.ended || g.Broken) { if (g.host != IntPtr.Zero) DestroyWindow(g.host); g.host = IntPtr.Zero; lock (all) all.Remove(g); continue; }
+                    if (g.poke || unchecked(g.due - Environment.TickCount) <= 0) { g.poke = false; int n = 500; try { n = g.Turn(); } catch (Exception e) { g.Broken = true; SgcApp.StartLog("live glass: " + e.Message); n = 0; } g.due = unchecked(Environment.TickCount + n); }
+                    rest = Math.Min(rest, Math.Max(0, unchecked(g.due - Environment.TickCount)));
+                }
+                if (rest != 0) wake.WaitOne(rest); Pump();
+            }
+        }
+        // 한 번 읽고, 다음에 읽을 때까지 쉴 시간을 준다
+        int Turn()
+        {
+            var j = job; if (j == null) { was = Rectangle.Empty; return 500; } sw.Restart();
+            if (host == IntPtr.Zero) { host = CreateWindowExW(0x08080080, "Static", "SGCtoys glass", unchecked((int)0x80000000), 0, 0, 16, 16, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero); mag = CreateWindowExW(0, "Magnifier", "", 0x50000000, 0, 0, 16, 16, host, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero); back = Took; if (mag == IntPtr.Zero || !MagSetImageScalingCallback(mag, back)) { Broken = true; SgcApp.StartLog("live glass: no magnifier for " + ui.GetType().Name); return 0; } }
+            if (size.Size != j.Strip.Size) { size = j.Strip; SetWindowPos(host, IntPtr.Zero, 0, 0, size.Width, size.Height, 0x16); SetWindowPos(mag, IntPtr.Zero, 0, 0, size.Width, size.Height, 0x16); }
+            if (!Same(hidden, j.Hide)) { hidden = j.Hide; MagSetWindowFilterList(mag, 0, hidden.Length, hidden); } fresh = false; bool ok = MagSetWindowSource(mag, new RECT5 { L = j.Strip.Left, T = j.Strip.Top, R = j.Strip.Right, B = j.Strip.Bottom }) && fresh && nw == j.Strip.Width && nh == j.Strip.Height; Seen++;
+            if (!ok) { if (++misses > 20 && !Works) Broken = true; return 200; } misses = 0; Works = true; // 잠금 화면에서는 잠깐 읽히지 않는다
+            if (was != j.Strip || blur != j.Blur || Changed(j))
+            {
+                hot = Environment.TickCount; if (Interlocked.CompareExchange(ref waiting, 1, 0) == 0)
+                {
+                    was = j.Strip; blur = j.Blur; Made++; var g = first ? a : b; first = !first; g.Use(now, nw, nh, s); var t = now; now = old; old = t; var r = j.Strip; try { ui.BeginInvoke((Action)(() => { try { if (job != null) got(g, r); } finally { try { ui.BeginInvoke((Action)(() => { waiting = 0; })); } catch (InvalidOperationException) { waiting = 0; } } })); } catch (InvalidOperationException) { ended = true; return 0; }
                 }
             }
-            catch (Exception e) { Broken = true; SgcApp.StartLog("live glass: " + e.Message); }
-            finally { if (host != IntPtr.Zero) DestroyWindow(host); MagUninitialize(); }
+            int now1 = Environment.TickCount; return Math.Max(0, (held || unchecked(now1 - (int)moved) < 400 ? 16 : unchecked(now1 - (int)hot) < 400 ? 50 : 125) - (int)sw.ElapsedMilliseconds);
         }
         static bool Same(IntPtr[] a, IntPtr[] b) { if (a.Length != b.Length) return false; for (int i = 0; i < a.Length; i++) if (a[i] != b[i]) return false; return true; }
         bool Changed(Job j)
