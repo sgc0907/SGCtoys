@@ -65,6 +65,10 @@ namespace SGCtoys
         // ---- OTPVault ----
         [DataMember] public string OtpHotkey;         // 즐겨찾기 코드 복사 단축키 (예: "F3", "Ctrl+Shift+O"), 빈 문자열 = 끔
 
+        // ---- FindDeck ----
+        [DataMember] public bool FindEnabled;
+        [DataMember] public string FindHotkey;        // 검색 창 열기 (예: "Alt+Space"), 빈 문자열 = 끔
+
         // ---- RecDeck ----
         [DataMember] public bool RecordEnabled;
         [DataMember] public string RecordHotkey;      // 녹화 시작·중지 (예: "Shift+F1"), 빈 문자열 = 끔
@@ -106,6 +110,8 @@ namespace SGCtoys
             SongFilterApps = "";
             LockKeyCaps = LockKeyNum = LockKeyScroll = LockKeyInsert = LockKeyHangul = true; // LockKeysEnabled는 꺼짐
             RecordEnabled = true;
+            FindEnabled = true;
+            FindHotkey = "Alt+Space";
             RecordHotkey = "Shift+F1";
             RecordSound = true;
             RecordFps = 60;

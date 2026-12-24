@@ -54,6 +54,7 @@ namespace SGCtoys
             pages["zip"] = BuildZip;
             pages["lingo"] = BuildLingo;
             pages["record"] = BuildRecord;
+            pages["find"] = BuildFind;
             pages["song"] = BuildSong;
             pages["view"] = BuildView;
             pages["play"] = BuildPlay;
@@ -70,6 +71,7 @@ namespace SGCtoys
             AddNav("paste", "\uE722", "SnapClip·PasteDrop", () => Settings.Current.PasteImageEnabled || Settings.Current.CaptureEnabled);
             AddNav("song", "\uE8D6", "SongDeck", () => Settings.Current.SongEnabled);
             AddNav("volume", "\uE767", "VolumeFlyout", () => Settings.Current.VolumeOsdEnabled);
+            AddNav("find", "\uE721", "FindDeck", () => Settings.Current.FindEnabled);
             AddNav("keylayer", "\uE765", "KeyLayer", () => Settings.Current.KeyLayerEnabled);
             AddNav("general", "\uE713", "일반", null);
             nav.Controls.Add(brand);
@@ -329,6 +331,8 @@ namespace SGCtoys
             page.Controls.Add(ModuleCard("\uE722", "SnapClip", "F1을 누르고 영역을 끌거나 창을 클릭하면 클립보드로 복사 (Snipaste 대체)",
                 () => Settings.Current.CaptureEnabled, v => Settings.Current.CaptureEnabled = v));
 
+            page.Controls.Add(ModuleCard("\uE721", "FindDeck", "Alt+Space로 파일·프로그램·계산을 한 번에 찾기 (Everything 대체)",
+                () => Settings.Current.FindEnabled, v => Settings.Current.FindEnabled = v));
             page.Controls.Add(ModuleCard("\uE91B", "ViewDeck", "그림을 넘겨 보고 90도 돌려 저장하는 이미지 뷰어 (꿀뷰 대체)",
                 () => Settings.Current.ViewEnabled, v => Settings.Current.ViewEnabled = v));
             page.Controls.Add(ModuleCard("\uE714", "PlayDeck", "찍은 지점으로 정확히 가고 90도 돌려 저장하는 동영상 플레이어 (팟플레이어 대체)",

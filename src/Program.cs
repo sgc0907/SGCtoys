@@ -108,6 +108,7 @@ namespace SGCtoys
         public readonly OtpHotkeyModule OtpHotkey;
         public readonly LingoModule Lingo;
         public readonly RecordModule Record;
+        public readonly FindModule Find;
         public readonly SongModule Song = new SongModule();
         public readonly LockKeysModule LockKeys;
         public readonly CatMeterModule CatMeter = new CatMeterModule();
@@ -164,6 +165,7 @@ namespace SGCtoys
             KeyboardHook.Register(OtpHotkey);
             Record = new RecordModule(RunOnUi);
             KeyboardHook.Register(Record);
+            KeyboardHook.Register(Find = new FindModule(RunOnUi));
             bool hooked = KeyboardHook.Install();
             StartLog("keyboard hook " + (hooked ? "ok" : "FAILED"));
             if (!hooked)
@@ -247,6 +249,7 @@ namespace SGCtoys
             LockKeys.SetEnabled(s.LockKeysEnabled);
             Record.Reload(s.RecordHotkey);
             Record.SetEnabled(s.RecordEnabled);
+            Find.Reload(s.FindHotkey); Find.SetEnabled(s.FindEnabled);
             recordItem.Visible = s.RecordEnabled;
             recordItem.ShortcutKeyDisplayString = s.RecordHotkey;
             bool view = s.ViewEnabled; ThreadPool.QueueUserWorkItem(_ => { try { lock (typeof(ViewShell)) ViewShell.Apply(view); } catch (Exception e) { StartLog("view menu: " + e.Message); } });

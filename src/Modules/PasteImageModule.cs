@@ -30,7 +30,7 @@ namespace SGCtoys
         {
             var cp = new CreateParams { Caption = "SGCtoys.PasteImage", Parent = new IntPtr(-3) /*HWND_MESSAGE*/ };
             CreateHandle(cp);
-            winEventProc = (hook, ev, hwnd, idObj, idChild, thread, time) => UpdateHotkey(hwnd);
+            winEventProc = (hook, ev, hwnd, idObj, idChild, thread, time) => UpdateHotkey(Native.GetForegroundWindow()); // 알림이 늦게 오면 hwnd는 이미 지나간 창일 수 있다
         }
 
         public void SetEnabled(bool on)

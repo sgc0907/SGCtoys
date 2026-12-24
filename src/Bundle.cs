@@ -47,7 +47,7 @@ namespace SGCtoys
         {
             if (!File.Exists(Path.Combine(Root, "installed.txt")) || !string.Equals(Path.GetFileName(Root), "SGCtoys", StringComparison.OrdinalIgnoreCase)) { MessageBox.Show("설치 파일로 설치한 SGCtoys만 여기서 지울 수 있어요.", "SGCtoys"); return 1; }
             if (!quiet && MessageBox.Show("SGCtoys를 이 PC에서 지울까요?\n설정과 OTP는 남겨 둬서 다시 설치하면 그대로 쓸 수 있어요.", "SGCtoys 제거", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return 2;
-            try { Startup.Set(false); ZipShell.Apply(false); ViewShell.Apply(false); PlayShell.Apply(false); } catch (Exception e) { SgcApp.StartLog("uninstall: " + e.Message); }
+            try { Startup.Set(false); if (!quiet && FindClient.HasEngine) FindClient.Remove(); ZipShell.Apply(false); ViewShell.Apply(false); PlayShell.Apply(false); } catch (Exception e) { SgcApp.StartLog("uninstall: " + e.Message); }
             Startup.MarkUserExit(); foreach (var p in Process.GetProcessesByName("SGCtoys")) try { if (p.Id != Process.GetCurrentProcess().Id && string.Equals(p.MainModule.FileName, Application.ExecutablePath, StringComparison.OrdinalIgnoreCase)) { p.Kill(); p.WaitForExit(3000); } } catch (Exception) { }
             try { File.Delete(Link); Registry.CurrentUser.DeleteSubKeyTree(Key, false); } catch (Exception) { }
             Process.Start(new ProcessStartInfo("cmd.exe", "/c ping -n 3 127.0.0.1 >nul & rmdir /s /q \"" + Root + "\"") { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetTempPath() });

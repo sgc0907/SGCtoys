@@ -26,6 +26,7 @@
 
 | 이름 | 하는 일 |
 |---|---|
+| FindDeck | Alt+Space로 파일, 프로그램, 계산을 한 창에서 찾기. 파일 검색은 대시보드 FindDeck에서 켜기 (관리자 승인 한 번) |
 | KeyLayer | CapsLock 레이어, Alt+키로 앱 전환 |
 | VolumeFlyout | 화면 모서리에 작은 볼륨 표시 |
 | SongDeck | 재생 중인 곡 표시 |
@@ -47,5 +48,6 @@
 
 ## 직접 빌드하기
 
+- `find\build.cmd`: 파일 색인 도우미 `SGCfind.exe` 만들기. 바꾸면 대시보드에서 다시 켜야 적용돼요.
 - `build.cmd`: `SGCtoys.exe` 만들기. Windows에 들어 있는 컴파일러를 써요.
 - `tools/make-setup.ps1`: 설치 파일을 `dist` 폴더에 만들기. `models` 폴더의 엔진 파일, winget으로 설치한 FFmpeg, Visual Studio의 C++ 런타임이 필요해요.
