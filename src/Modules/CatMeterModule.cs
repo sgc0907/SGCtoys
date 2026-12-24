@@ -63,41 +63,33 @@ namespace SGCtoys
     static class CatArt
     {
         public const int Frames = 6;
-        // 오른쪽으로 뛰는 옆모습 (32×32 좌표). p: 한 걸음 안의 위치 0~1
+        // 오른쪽으로 통통 뛰는 아기 고양이 (32×32 좌표): 큰 머리, 짧은 다리, 눈·코는 뚫어서 표현
         public static Bitmap Draw(int frame, int size, Color c)
         {
             const int ss = 4; var big = new Bitmap(size * ss, size * ss);
-            using (var g = Graphics.FromImage(big)) using (var b = new SolidBrush(c)) using (var leg = Round(c, 2.9f)) using (var tail = Round(c, 2.5f))
+            using (var g = Graphics.FromImage(big)) using (var b = new SolidBrush(c)) using (var leg = Round(c, 3.7f)) using (var tail = Round(c, 3.3f)) using (var hole = new SolidBrush(Color.Transparent))
             {
                 g.SmoothingMode = SmoothingMode.AntiAlias; g.ScaleTransform(size * ss / 32f, size * ss / 32f);
                 double a = 2 * Math.PI * frame / Frames; float e = (float)Math.Cos(a), up = (float)Math.Sin(a); // e: 1 = 쭉 뻗음, -1 = 모음
-                float y = 1.2f * -Math.Abs(e) + 0.6f, rx = 9.5f - e * 0.8f, cx = 20.5f + e * 0.8f; // 엉덩이·가슴
-                Legs(g, leg, cx, 18.5f + y, 1, a); Legs(g, leg, rx, 18.5f + y, -1, a);
-                using (var body = new GraphicsPath()) // 등이 모을 때 둥글게 올라간다
-                {
-                    float arch = 1.4f - e * 1.6f;
-                    body.AddBezier(rx - 3.6f, 17 + y, rx - 2.5f, 11.5f + y - arch, cx - 2, 12 + y - arch, cx + 3.5f, 13 + y);
-                    body.AddBezier(cx + 3.5f, 13 + y, cx + 4.5f, 20.5f + y, cx - 2, 21 + y - arch * 0.4f, rx + 4, 20.5f + y - arch * 0.4f);
-                    body.AddBezier(rx + 4, 20.5f + y - arch * 0.4f, rx - 1, 22.5f + y, rx - 4, 21 + y, rx - 3.6f, 17 + y); body.CloseFigure(); g.FillPath(b, body);
-                }
-                g.DrawBezier(tail, rx - 2.4f, 16 + y, rx - 6, 15.5f + y, rx - 6.5f, 11 + y - up, rx - 6 - e, 7.5f + y - up * 2);
-                float hx = cx + 5.2f, hy = 10.8f + y - up * 0.6f; // 머리와 귀
-                g.FillEllipse(b, hx - 4.7f, hy - 4.1f, 9.4f, 8.4f);
-                g.FillPolygon(b, new[] { new PointF(hx - 4.4f, hy - 0.8f), new PointF(hx - 3.7f, hy - 7.4f), new PointF(hx - 0.2f, hy - 3.6f) });
-                g.FillPolygon(b, new[] { new PointF(hx + 0.4f, hy - 3.6f), new PointF(hx + 3.7f, hy - 7.2f), new PointF(hx + 4.3f, hy - 0.8f) });
+                float y = -1.1f * Math.Max(0, e) + 0.5f, sx = e * 0.7f; // 뻗을 때 공중에 살짝 뜬다
+                float e2 = (float)Math.Cos(a - 0.9), up2 = (float)Math.Sin(a - 0.9);
+                Leg(g, leg, 17.4f + sx, 23 + y, 3.4f * e, Math.Max(0, up), 1); Leg(g, leg, 6.6f - sx, 23 + y, -3.2f * e, Math.Max(0, -up), -1);
+                Leg(g, leg, 14.6f + sx, 23 + y, 2.4f * e2, Math.Max(0, up2), 1); Leg(g, leg, 9.4f - sx, 23 + y, -2.4f * e2, Math.Max(0, -up2), -1);
+                using (var body = Ui.RoundRect(new RectangleF(4.2f - sx, 14.2f + y, 15.5f + 2 * sx, 11), 5.2f)) g.FillPath(b, body); // 통통한 몸
+                g.DrawBezier(tail, 5.6f - sx, 17.5f + y, 1.5f, 17 + y, 1.2f, 12 + y - up, 3.6f, 8.6f + y - up * 1.4f); // 살랑이는 꼬리
+                float hx = 20.6f + sx, hy = 13.6f + y - up * 0.7f;
+                g.FillEllipse(b, hx - 9.4f, hy - 7.4f, 18.8f, 15.6f); Ear(g, b, hx - 5.4f, hy - 5.2f, -1); Ear(g, b, hx + 5.4f, hy - 5.2f, 1);
+                g.CompositingMode = CompositingMode.SourceCopy; // 눈과 코를 뚫는다 (오른쪽을 보도록 조금 치우치게)
+                g.FillEllipse(hole, hx - 3.6f, hy - 1.2f, 2.9f, 3.9f); g.FillEllipse(hole, hx + 3.5f, hy - 1.2f, 2.9f, 3.9f); g.FillEllipse(hole, hx + 0.5f, hy + 3.1f, 1.9f, 1.4f);
             }
             var small = new Bitmap(size, size); using (var g = Graphics.FromImage(small)) { g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.PixelOffsetMode = PixelOffsetMode.HighQuality; g.DrawImage(big, new Rectangle(0, 0, size, size)); }
             big.Dispose(); return small;
         }
         static Pen Round(Color c, float w) { return new Pen(c, w) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round }; }
-        // 앞다리(dir 1)와 뒷다리(-1)는 같이 뻗고 같이 모은다. 한 쌍은 조금 어긋나게
-        static void Legs(Graphics g, Pen p, float x, float y, int dir, double a)
+        static void Leg(Graphics g, Pen p, float x, float y, float reach, float lift, int dir) { if (reach * dir < 0) reach *= 0.3f; /* 모을 때 발이 한 점에 뭉치지 않게 */ g.DrawLine(p, x, y, x + reach, 29.2f - lift * 2.2f - Math.Abs(reach) * 0.25f); }
+        static void Ear(Graphics g, Brush b, float x, float y, int dir) // 끝이 둥근 세모 귀
         {
-            for (int i = 0; i < 2; i++)
-            {
-                double t = a - i * 0.75; float reach = (float)Math.Cos(t) * 6.2f * dir, lift = (float)Math.Max(0, -Math.Sin(t) * dir) * 3.2f, fy = 29 - lift - Math.Abs(reach) * 0.35f;
-                g.DrawLines(p, new[] { new PointF(x, y), new PointF(x + reach * 0.45f + dir * 0.6f, (y + fy) / 2), new PointF(x + reach, fy) });
-            }
+            using (var p = new GraphicsPath()) { p.AddBezier(x - 3.9f, y + 2.6f, x - 3.4f + dir, y - 3, x - 1.6f + dir * 1.6f, y - 6.4f, x + dir * 1.8f, y - 6); p.AddBezier(x + dir * 1.8f, y - 6, x + 1.6f + dir * 1.6f, y - 5.6f, x + 3.6f + dir, y - 2, x + 3.9f, y + 2.6f); p.CloseFigure(); g.FillPath(b, p); }
         }
     }
 
