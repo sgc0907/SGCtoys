@@ -68,7 +68,7 @@ namespace SGCtoys
 
         void Run()
         {
-            GlobalSystemMediaTransportControlsSessionManager m = null; GlobalSystemMediaTransportControlsSession cur = null; int fails = 0; string shown = null; bool shownPlaying = false; DateTime goneAt = DateTime.MinValue;
+            GlobalSystemMediaTransportControlsSessionManager m = null; GlobalSystemMediaTransportControlsSession cur = null; int fails = 0; string shown = null; bool shownPlaying = false; DateTime goneAt = DateTime.MinValue; var before = new HashSet<string>();
             TypedEventHandler<GlobalSystemMediaTransportControlsSession, MediaPropertiesChangedEventArgs> onProps = delegate { wake.Set(); };
             TypedEventHandler<GlobalSystemMediaTransportControlsSession, PlaybackInfoChangedEventArgs> onPlay = delegate { wake.Set(); };
             while (!stop)
@@ -79,12 +79,12 @@ namespace SGCtoys
                     if (Settings.Current.SongPauseOthers) PauseOthers(m); else playing = null; if (ask) Ask(m);
                     var s = Pick(m, shown);
                     // 유튜브에서 다른 영상으로 넘어가면 브라우저의 재생 정보가 잠깐 사라진다. 그 틈에 멈춰 둔 다른 앱이 끼어들지 않게 보던 곡을 조금 더 둔다
-                    if (shownPlaying && !ask && (s == null || (s.SourceAppUserModelId != shown && !Playing(s))))
+                    if (shownPlaying && !ask && (s == null || (s.SourceAppUserModelId != shown && (!Playing(s) || before.Contains(s.SourceAppUserModelId))))) // 새로 재생을 시작한 앱이면 바로 넘어간다
                     {
                         if (goneAt == DateTime.MinValue) goneAt = DateTime.UtcNow;
                         if ((DateTime.UtcNow - goneAt).TotalSeconds < (s == null ? 2 : 5)) { lock (todo) todo.Clear(); fails = 0; if (!stop) wake.WaitOne(250); continue; }
                     }
-                    goneAt = DateTime.MinValue;
+                    goneAt = DateTime.MinValue; before.Clear(); foreach (var x in m.GetSessions()) if (Playing(x)) before.Add(x.SourceAppUserModelId);
                     if (!ReferenceEquals(s, cur))
                     {
                         if (cur != null) try { cur.MediaPropertiesChanged -= onProps; cur.PlaybackInfoChanged -= onPlay; } catch { }
@@ -104,6 +104,8 @@ namespace SGCtoys
         }
 
         static bool Playing(GlobalSystemMediaTransportControlsSession s) { return s.GetPlaybackInfo().PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing; }
+        // 재생 중이라면서 곡 끝에 멈춰 있는 앱 (Spotify가 이럴 때가 있다). 제대로 재생 중인 앱이 있으면 그쪽을 먼저 보여 준다
+        static bool Stuck(GlobalSystemMediaTransportControlsSession s) { var t = s.GetTimelineProperties(); return t.EndTime > TimeSpan.Zero && t.Position >= t.EndTime; }
         // 앱 골라 보기. 적은 이름이 앱 이름에 들어 있는지로 본다 (chrome → Chrome, spotify → Spotify.exe)
         public static bool Allowed(string app)
         {
@@ -114,8 +116,8 @@ namespace SGCtoys
         static GlobalSystemMediaTransportControlsSession Pick(GlobalSystemMediaTransportControlsSessionManager m, string shown)
         {
             // Windows가 고른 앱이 멈춰 있으면 재생 중인 앱, 그다음 방금까지 보여 주던 앱 차례로 고른다
-            var s = m.GetCurrentSession(); bool ok = s != null && Allowed(s.SourceAppUserModelId); if (ok && Playing(s)) return s; GlobalSystemMediaTransportControlsSession any = null, same = null;
-            foreach (var x in m.GetSessions()) if (Allowed(x.SourceAppUserModelId)) { if (Playing(x)) return x; if (any == null) any = x; if (same == null && x.SourceAppUserModelId == shown) same = x; } return same ?? (ok ? s : any);
+            var s = m.GetCurrentSession(); bool ok = s != null && Allowed(s.SourceAppUserModelId); if (ok && Playing(s) && !Stuck(s)) return s; GlobalSystemMediaTransportControlsSession any = null, same = null, stuck = ok && Playing(s) ? s : null;
+            foreach (var x in m.GetSessions()) if (Allowed(x.SourceAppUserModelId)) { if (Playing(x)) { if (!Stuck(x)) return x; if (stuck == null) stuck = x; } if (any == null) any = x; if (same == null && x.SourceAppUserModelId == shown) same = x; } return stuck ?? same ?? (ok ? s : any);
         }
         // 방금 재생을 시작한 앱이 있으면 원래 재생 중이던 앱을 멈춘다. 켠 순간 이미 둘 다 재생 중이면 그대로 둔다
         HashSet<string> playing;
