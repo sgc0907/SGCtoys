@@ -33,6 +33,7 @@ namespace SGCtoys
         {
             Front(); SendNotifyMessageW((IntPtr)0xFFFF, RegisterWindowMessageW("TaskbarCreated"), IntPtr.Zero, IntPtr.Zero); // 앱들에게 아이콘을 다시 알려 달라고 한다
         }
+        public bool First { get { return me == IntPtr.Zero || FindWindowExW(IntPtr.Zero, IntPtr.Zero, Cls, null) == me; } } // 앱들이 찾는 창이 이쪽인지
         public void Front() { if (me != IntPtr.Zero) Wev.SetWindowPos(me, new IntPtr(-1), 0, 0, 0, 0, 0x13); }
         // 자리 예약은 진짜 작업 표시줄이 직접 받아야 한다. 가짜 창을 거치면 함께 보낸 메모리를 탐색기가 열지 못한다
         public void Straight(Action a) { Wev.SetWindowPos(me, new IntPtr(-2), 0, 0, 0, 0, 0x13); Wev.SetWindowPos(me, new IntPtr(1), 0, 0, 0, 0, 0x13); try { a(); } finally { Front(); } }

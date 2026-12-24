@@ -44,6 +44,10 @@ namespace SGCtoys
             var ready = new ManualResetEvent(false); thread = new Thread(() => { try { var c = new Control(); var h = c.Handle; bar = new DockBar(); ui = c; ready.Set(); bar.Begin(); Application.Run(); } catch (Exception e) { SgcApp.StartLog("dock: " + e); NativeBar.Restore(); ready.Set(); } }) { IsBackground = true, Name = "SGCtoys dock" }; thread.SetApartmentState(ApartmentState.STA); thread.Start(); ready.WaitOne(5000);
         }
         public void Recheck() { if (!Enabled) try { using (var k = Registry.CurrentUser.OpenSubKey(@"Software\SGCtoys")) if (k != null && k.GetValue("DockHidTaskbar") != null) NativeBar.Restore(); } catch (Exception) { } }
+        // SongDeck이 독 왼쪽에 앉을 자리 (화면 좌표). 독이 비켜 있으면 비어 있다
+        public Rectangle SongArea() { var b = bar; return Enabled && ui != null && b != null ? b.Beside : Rectangle.Empty; }
+        public void Song(Rectangle r) { var u = ui; if (u != null) try { u.Invoke((Action)(() => bar.Song(r))); } catch (InvalidOperationException) { } }
+        public static volatile IntPtr[] SongWindows = new IntPtr[0];
         public bool Over(IntPtr root) { var b = bar; return Enabled && b != null && b.Owns(root); }
     }
 
@@ -87,18 +91,20 @@ namespace SGCtoys
         [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr h); [DllImport("gdi32.dll")] static extern IntPtr CreateDIBSection(IntPtr h, ref BMI b, uint u, out IntPtr bits, IntPtr s, uint o); [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr h, IntPtr o); [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr o); [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr h);
     }
 
+    class DockSong : DockPane { public DockSong() { Text = "DockSong"; } public void At(Rectangle r) { Fit(r); } protected override void Plates(List<GlassPane> l) { l.Add(Plate(new RectangleF(0, 0, Width, S(64)))); } protected override Rectangle Floor() { return Rectangle.Empty; } protected override void Draw(Graphics g) { } }
+
     class DockBar : DockPane
     {
         [DllImport("user32.dll")] static extern bool RegisterShellHookWindow(IntPtr h); [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern uint RegisterWindowMessage(string s); [DllImport("user32.dll")] static extern bool SetWindowDisplayAffinity(IntPtr h, uint a); [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr h, int c); [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
         const float Grow = 1.45f; readonly List<DockApp> apps = new List<DockApp>(); readonly DockTray tray = new DockTray(); DockStatus status; readonly Glass glass = new Glass(); readonly Spring amp = new Spring(); readonly Motion move; readonly System.Windows.Forms.Timer slow = new System.Windows.Forms.Timer { Interval = 3000 }, soon = new System.Windows.Forms.Timer { Interval = 60 }, fresh = new System.Windows.Forms.Timer { Interval = 5000 }; readonly uint shell, created; Wev.Proc ev; IntPtr showHook, moveHook; bool ended, full; IntPtr front; float mx; int over = -1, down = -1; float[] X = new float[0], W = new float[0], Z = new float[0]; readonly Dictionary<DockApp, Bitmap> small = new Dictionary<DockApp, Bitmap>(); int smallPx; DockPeek peek; bool menu; DockApp held, pressed; float grab, lastX, speed; int lastAt; readonly Spring press = new Spring(); Rectangle screen; float k = 1; readonly List<IntPtr> order = new List<IntPtr>(); const int PX = 96;
         float Px { get { return 48 * s * k; } } float Step1 { get { return 58 * s * k; } } int PlateH { get { return S(64); } } int Room { get { return S(64); } }
-        public DockBar() { Text = "DockBar"; shell = RegisterWindowMessage("SHELLHOOK"); created = RegisterWindowMessage("TaskbarCreated"); move = new Motion(this, Tick); slow.Tick += delegate { Native1(); Full1(); Room1(); tray.Sweep(); Apps1(); if (!full) tray.Front(); }; soon.Tick += delegate { soon.Stop(); Full1(); Apps1(); }; fresh.Tick += delegate { Snap(); }; ev = Event; }
+        public DockBar() { Text = "DockBar"; shell = RegisterWindowMessage("SHELLHOOK"); created = RegisterWindowMessage("TaskbarCreated"); move = new Motion(this, Tick); slow.Tick += delegate { Native1(); Full1(); Room1(); tray.Sweep(); Apps1(); if (!watch.Enabled && !tray.First) { lost = true; WatchTray(); } }; soon.Tick += delegate { soon.Stop(); Full1(); Apps1(); }; fresh.Tick += delegate { Snap(); }; watch.Tick += delegate { Watch1(); }; ev = Event; }
 
         // 알림은 탐색기가 꺼질 때 잘못 오기도 해서, 앞 창이 정말 화면을 다 덮는지 직접 본다
         void Full1()
         {
             if (ended) return; var f = Native.GetForegroundWindow(); bool on = Covers(f); if (on) filler = f; else if (full && Covers(filler) && f != filler) { Wev.R r; on = f == IntPtr.Zero || (Wev.GetWindowRect(f, out r) && !new Rectangle(r.L, r.T, r.W, r.H).IntersectsWith(screen)); } // 다른 모니터에서 일하는 동안에는 전체 화면 영상을 가리지 않는다
-            if (on == full) return; full = on; if (on) { if (peek != null) peek.Close(); Hide(); status.Hide(); } else { Show(); status.Show(); TopMost = false; TopMost = true; Snap(); tray.Front(); }
+            if (on == full) return; full = on; if (on) { if (peek != null) peek.Close(); Hide(); status.Hide(); if (song != null) song.Hide(); } else { Show(); status.Show(); TopMost = false; TopMost = true; Snap(); tray.Front(); }
         }
         // 자리가 실제로 비었는지 보고, 아니면 다시 잡는다. 그래도 안 되면 작업 영역을 직접 줄인다
         int tries; void Room1()
@@ -113,25 +119,31 @@ namespace SGCtoys
         }
         static bool Shell1(IntPtr f) { string p = Win.ProcessName(f).ToLowerInvariant(); return p == "searchhost.exe" || p == "startmenuexperiencehost.exe" || p == "shellexperiencehost.exe" || p == "shellhost.exe"; } // 시작 메뉴, 알림 센터의 투명한 창
         // 탐색기가 다시 켜지면 새 작업 표시줄도 숨기고 자리를 다시 잡는다
-        IntPtr hid; void Native1() { if (ended) return; tray.Refind(); var r = tray.Real; if (r == IntPtr.Zero) return; if (r == hid) { if (Wev.IsWindowVisible(r)) NativeBar.Again(r); return; } bool first = hid == IntPtr.Zero; hid = r; tray.Straight(() => NativeBar.Hide(r)); Reserve(); if (showHook != IntPtr.Zero) Wev.UnhookWinEvent(showHook); uint pid; Wev.GetWindowThreadProcessId(r, out pid); showHook = Wev.SetWinEventHook(0x8002, 0x8002, IntPtr.Zero, ev, pid, 0, 0); if (first) return; tray.Call(); TopMost = false; TopMost = true; SgcApp.StartLog("dock: explorer came back"); }
+        // 숨긴 작업 표시줄이 다시 맨 앞으로 오면 앱들의 아이콘이 그쪽으로 간다. 밀려난 적이 있으면 자리를 되찾고 한 번 더 부른다
+        readonly System.Windows.Forms.Timer watch = new System.Windows.Forms.Timer { Interval = 100 }; bool lost; int calm, watched;
+        void Watch1() { if (ended) { watch.Stop(); return; } watched++; if (!tray.First) { tray.Front(); lost = true; calm = 0; return; } calm++; if (lost && calm >= 10) { lost = false; tray.Call(); SgcApp.StartLog("dock tray: asked again, had " + tray.Icons.Count); } if (!lost && watched > 60) watch.Stop(); }
+        void WatchTray() { watched = calm = 0; watch.Start(); }
+        IntPtr hid; void Native1() { if (ended) return; tray.Refind(); var r = tray.Real; if (r == IntPtr.Zero) return; if (r == hid) { if (Wev.IsWindowVisible(r)) NativeBar.Again(r); return; } bool first = hid == IntPtr.Zero; hid = r; tray.Straight(() => NativeBar.Hide(r)); Reserve(); if (showHook != IntPtr.Zero) Wev.UnhookWinEvent(showHook); uint pid; Wev.GetWindowThreadProcessId(r, out pid); showHook = Wev.SetWinEventHook(0x8002, 0x8002, IntPtr.Zero, ev, pid, 0, 0); if (first) return; tray.Call(); WatchTray(); TopMost = false; TopMost = true; SgcApp.StartLog("dock: explorer came back"); }
         public void Begin()
         {
             var h = Handle; screen = Screen.PrimaryScreen.Bounds; status = new DockStatus(tray, this); var sh = status.Handle; tray.Start(); Native1(); Room1(); tray.Call(); Load1(); RegisterShellHookWindow(h); moveHook = Wev.SetWinEventHook(0x000B, 0x000B, IntPtr.Zero, ev, 0, 0, 0);
-            Apps1(); foreach (var a in apps) a.Size.Set(1); Layout1(); Snap(); Place(); status.Place(); Show(); status.Show(); Paint1(); status.Paint1(); slow.Start(); fresh.Start(); SystemEvents.DisplaySettingsChanged += Moved; SgcApp.StartLog("dock on, " + apps.Count + " apps, " + tray.Icons.Count + " tray icons");
+            Apps1(); foreach (var a in apps) a.Size.Set(1); Layout1(); Snap(); Place(); status.Place(); Show(); status.Show(); Paint1(); status.Paint1(); slow.Start(); fresh.Start(); WatchTray(); SystemEvents.DisplaySettingsChanged += Moved; SgcApp.StartLog("dock on, " + apps.Count + " apps, " + tray.Icons.Count + " tray icons");
         }
         public void End()
         {
-            if (ended) return; ended = true; SgcApp.StartLog("dock off, " + Frames + " frames, " + (Total / Math.Max(1, Frames)).ToString("0.0") + "ms, worst " + Worst.ToString("0.0") + "ms"); SystemEvents.DisplaySettingsChanged -= Moved; slow.Stop(); fresh.Stop(); soon.Stop(); Wev.UnhookWinEvent(showHook); Wev.UnhookWinEvent(moveHook); if (peek != null) peek.Close(); tray.Straight(() => { var a = NativeBar.New(Handle); NativeBar.SHAppBarMessage(1, ref a); }); tray.Dispose(); NativeBar.Restore(); status.Close(); Close();
+            if (ended) return; ended = true; SgcApp.StartLog("dock off, " + Frames + " frames, " + (Total / Math.Max(1, Frames)).ToString("0.0") + "ms, worst " + Worst.ToString("0.0") + "ms"); SystemEvents.DisplaySettingsChanged -= Moved; slow.Stop(); fresh.Stop(); soon.Stop(); Wev.UnhookWinEvent(showHook); Wev.UnhookWinEvent(moveHook); if (peek != null) peek.Close(); tray.Straight(() => { var a = NativeBar.New(Handle); NativeBar.SHAppBarMessage(1, ref a); }); tray.Dispose(); NativeBar.Restore(); if (song != null) song.Close(); status.Close(); Close();
         }
-        public bool Owns(IntPtr h) { return h == Handle || (status != null && h == status.Handle); }
+        DockSong song; int rest; public Rectangle Beside { get { if (full || ended || rest == 0) return Rectangle.Empty; int l = screen.Left + S(8), r = rest - S(48); return r - l < S(120) ? Rectangle.Empty : new Rectangle(l, screen.Bottom - S(8) - PlateH, r - l, PlateH); } }
+        public void Song(Rectangle r) { if (ended) return; if (r.IsEmpty || full) { if (song != null) song.Hide(); return; } if (song == null) { song = new DockSong(); var h = song.Handle; } r.Height += S(8); if (song.Visible && song.Bounds == r) return; song.At(r); if (Back != null) song.Use(Back, Strip, Dark); if (!song.Visible) song.Show(); song.Redraw(); }
+        public bool Owns(IntPtr h) { return h == Handle || (song != null && h == song.Handle) || Array.IndexOf(DockModule.SongWindows, h) >= 0 || (status != null && h == status.Handle); }
         void Moved(object o, EventArgs e) { try { BeginInvoke((Action)(() => { screen = Screen.PrimaryScreen.Bounds; Reserve(); Layout1(); Snap(); Place(); status.Place(); Redraw(); status.Redraw(); })); } catch (InvalidOperationException) { } }
         void Reserve() { tray.Straight(Reserve1); } void Reserve1() { var a = NativeBar.New(Handle); a.cb = 0x8123; NativeBar.SHAppBarMessage(0, ref a); a.edge = 3; a.l = screen.Left; a.r = screen.Right; a.b = screen.Bottom; a.t = a.b - S(76); NativeBar.SHAppBarMessage(2, ref a); a.t = a.b - S(76); NativeBar.SHAppBarMessage(3, ref a); var w = new RECT4(); SystemParametersInfo(0x30, 0, ref w, 0); SgcApp.StartLog("dock room: asked " + a.t + "-" + a.b + ", work bottom " + w.b); }
 
         // 독 뒤의 화면을 다시 찍는다. 찍는 동안만 독을 캡처에서 뺀다 (평소에는 화면 캡처에 독도 나온다)
         void Snap()
         {
-            if (full || ended) return; var strip = new Rectangle(screen.Left, screen.Bottom - S(90), screen.Width, S(90)); var hs = new List<IntPtr> { Handle, status.Handle }; try { if (Visible) { foreach (var h in hs) SetWindowDisplayAffinity(h, 0x11); Wev.DwmFlush(); } glass.Take(strip, s); } catch (Exception) { } finally { foreach (var h in hs) SetWindowDisplayAffinity(h, 0); }
-            bool dark = true; try { using (var q = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize")) if (q != null) dark = Convert.ToInt32(q.GetValue("SystemUsesLightTheme", 0)) == 0; } catch (Exception) { } if (dark != Dark && apps.Count > 0) { Bitmap b; if (small.TryGetValue(apps[0], out b)) { b.Dispose(); small.Remove(apps[0]); } apps[0].Icon.Dispose(); apps[0].Icon = Pad(dark); } Use(glass, strip, dark); status.Use(glass, strip, dark);
+            if (full || ended) return; var strip = new Rectangle(screen.Left, screen.Bottom - S(90), screen.Width, S(90)); var hs = new List<IntPtr> { Handle, status.Handle }; if (song != null) hs.Add(song.Handle); hs.AddRange(DockModule.SongWindows); try { if (Visible) { foreach (var h in hs) SetWindowDisplayAffinity(h, 0x11); Wev.DwmFlush(); } glass.Take(strip, s); } catch (Exception) { } finally { foreach (var h in hs) SetWindowDisplayAffinity(h, 0); }
+            bool dark = true; try { using (var q = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize")) if (q != null) dark = Convert.ToInt32(q.GetValue("SystemUsesLightTheme", 0)) == 0; } catch (Exception) { } if (dark != Dark && apps.Count > 0) { Bitmap b; if (small.TryGetValue(apps[0], out b)) { b.Dispose(); small.Remove(apps[0]); } apps[0].Icon.Dispose(); apps[0].Icon = Pad(dark); } Use(glass, strip, dark); status.Use(glass, strip, dark); if (song != null) song.Use(glass, strip, dark);
         }
         void Event(IntPtr hook, uint e, IntPtr w, int obj, int child, uint thread, uint time) { if (ended || obj != 0) return; if (e == 0x8002) { if (w == tray.Real) NativeBar.Again(w); } else { fresh.Stop(); fresh.Start(); BeginInvoke((Action)Snap); } }
 
@@ -164,7 +176,7 @@ namespace SGCtoys
         void Layout1()
         {
             int n = apps.Count; X = new float[n]; W = new float[n]; Z = new float[n]; var r = new float[n]; float sum = 0, sep = 16 * s; int right = status == null ? screen.Right : status.PlateLeft; float room = right - screen.Left - 40 * s; k = 1; for (int t = 0; t < 2; t++) { sum = 0; for (int i = 0; i < n; i++) { r[i] = sum + Sep(i, sep); sum = r[i] + Step1 * apps[i].Size.X; } if (sum <= room) break; k = Math.Max(.55f, room / sum); }
-            float x0 = screen.Left + (screen.Width - sum) / 2; x0 = Math.Max(screen.Left + 18 * s, Math.Min(x0, right - 22 * s - sum)); float reach = 2.7f * Step1, anchor = 0, ex = 0; for (int i = 0; i < n; i++) { float w = Step1 * apps[i].Size.X, c = x0 + r[i] + w / 2, d = Math.Min(1, Math.Abs(mx - c) / reach), cs = (float)Math.Cos(d * Math.PI / 2); Z[i] = 1 + (Grow - 1) * amp.X * cs * cs; W[i] = w + Px * (Z[i] - 1) * apps[i].Size.X; anchor += (W[i] - w) * (w < 1 ? 0 : Math.Max(0, Math.Min(1, (mx - (c - w / 2)) / w))); }
+            float x0 = screen.Left + (screen.Width - sum) / 2; x0 = Math.Max(screen.Left + 18 * s, Math.Min(x0, right - 22 * s - sum)); rest = (int)(x0 - 4 * s); float reach = 2.7f * Step1, anchor = 0, ex = 0; for (int i = 0; i < n; i++) { float w = Step1 * apps[i].Size.X, c = x0 + r[i] + w / 2, d = Math.Min(1, Math.Abs(mx - c) / reach), cs = (float)Math.Cos(d * Math.PI / 2); Z[i] = 1 + (Grow - 1) * amp.X * cs * cs; W[i] = w + Px * (Z[i] - 1) * apps[i].Size.X; anchor += (W[i] - w) * (w < 1 ? 0 : Math.Max(0, Math.Min(1, (mx - (c - w / 2)) / w))); }
             for (int i = 0; i < n; i++) { X[i] = x0 + r[i] + ex - anchor; ex += W[i] - Step1 * apps[i].Size.X; }
         }
         float Sep(int i, float sep) { int pins = 0; for (int j = 0; j < apps.Count; j++) if (apps[j].Pinned || apps[j].Special == 1) pins = j + 1; return i >= apps.Count - 1 ? sep + (apps.Count - 1 > pins ? sep : 0) : i >= pins ? sep : 0; }

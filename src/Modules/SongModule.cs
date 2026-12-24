@@ -51,7 +51,7 @@ namespace SGCtoys
         }
         public void Post(Action a) { try { inv.BeginInvoke(a); } catch (InvalidOperationException) { } }
         public void Quit() { Context.ExitThread(); }
-        public void Dispose() { Reader.Stop(); check.Dispose(); if (widget != null) widget.Dispose(); if (bars != null) bars.Dispose(); flyout.Dispose(); inv.Dispose(); }
+        public void Dispose() { DockModule.SongWindows = new IntPtr[0]; if (SgcApp.Instance != null && SgcApp.Instance.Dock != null) SgcApp.Instance.Dock.Song(Rectangle.Empty); Reader.Stop(); check.Dispose(); if (widget != null) widget.Dispose(); if (bars != null) bars.Dispose(); flyout.Dispose(); inv.Dispose(); }
 
         void Update(Song s)
         {
@@ -84,8 +84,13 @@ namespace SGCtoys
         // 시작 버튼 옆 빈자리에 위젯을 맞춘다. 탐색기가 다시 켜지면 새 작업 표시줄에 다시 넣는다
         public void Relayout()
         {
-            Theme = OsdTheme.Current(); if (Stay && !flyout.Visible) flyout.Open(3000); var c = Settings.Current; var tb = FindWindow("Shell_TrayWnd", null); RECT r; bool want = c.SongWidget && !(c.SongHidePaused && Now != null && !Now.Playing && DateTime.UtcNow > pausedAt.AddSeconds(10)), wantBars = c.SongBars && Now != null && Now.Playing && !FullScreen(); bool show = Now != null && (want || wantBars) && tb != IntPtr.Zero && !Other(); Rectangle at = Rectangle.Empty, ab = Rectangle.Empty;
-            if (show && GetWindowRect(tb, out r))
+            Theme = OsdTheme.Current(); if (Stay && !flyout.Visible) flyout.Open(3000); var c = Settings.Current; var dock = SgcApp.Instance == null ? null : SgcApp.Instance.Dock; bool free = dock != null && dock.Enabled && TestPlace == null; var tb = free ? IntPtr.Zero : FindWindow("Shell_TrayWnd", null); RECT r; bool want = c.SongWidget && !(c.SongHidePaused && Now != null && !Now.Playing && DateTime.UtcNow > pausedAt.AddSeconds(10)), wantBars = c.SongBars && Now != null && Now.Playing && !FullScreen(); bool show = Now != null && (want || wantBars) && tb != IntPtr.Zero && !Other(); Rectangle at = Rectangle.Empty, ab = Rectangle.Empty;
+            if (free) // DockBar를 쓸 때: 독 왼쪽 빈자리에 같은 유리판을 깔고 그 위에
+            {
+                var room = dock.SongArea(); int bw = c.SongBars ? SongBars.WidthAt(S) : 0, bg = bw > 0 && c.SongWidget ? (int)(8 * S) : 0, h = (int)(40 * S), pad = (int)(12 * S), w = Math.Min(c.SongWidget ? (int)(300 * S) : 0, room.Width - 2 * pad - bg - bw); show = Now != null && (want || wantBars) && !room.IsEmpty && w >= (c.SongWidget ? (int)(160 * S) : 0);
+                if (show) { at = new Rectangle(room.X + pad, room.Y + (room.Height - h) / 2, w, h); ab = new Rectangle(want ? at.Right + bg : at.X, at.Y, bw, h); } dock.Song(show ? new Rectangle(room.X, room.Y, 2 * pad + (want ? w : 0) + (wantBars ? bw : 0) + (want && wantBars ? bg : 0), room.Height) : Rectangle.Empty);
+            }
+            else if (show && GetWindowRect(tb, out r))
             {
                 if (DateTime.UtcNow > nextStart) { nextStart = DateTime.UtcNow.AddSeconds(start.IsEmpty ? 3 : 30); ThreadPool.QueueUserWorkItem(delegate { Rectangle x, y; FindButtons(tb, out x, out y); Post(() => { if (x != start || y != firstApp) { start = x; firstApp = y; Relayout(); } }); }); }
                 RECT k = r, t = r; var re = Native.FindWindowEx(tb, IntPtr.Zero, "ReBarWindow32", null); var ts = re == IntPtr.Zero ? re : Native.FindWindowEx(re, IntPtr.Zero, "MSTaskSwWClass", null); if (ts != IntPtr.Zero) GetWindowRect(ts, out k); var tn = Native.FindWindowEx(tb, IntPtr.Zero, "TrayNotifyWnd", null); if (tn != IntPtr.Zero) GetWindowRect(tn, out t);
@@ -98,6 +103,7 @@ namespace SGCtoys
             if (bars != null && (!show || !wantBars || bars.Parent2 != tb || !bars.Alive)) { bars.Dispose(); bars = null; }
             if (show && want) { if (widget == null) widget = new SongWidget(this, tb, at); widget.Buddy = bars == null ? IntPtr.Zero : bars.Handle; widget.Put(at); }
             if (show && wantBars) { if (bars == null) bars = new SongBars(this, tb, ab); bars.Buddy = widget == null ? IntPtr.Zero : widget.Handle; bars.Put(ab); }
+            var sw = new System.Collections.Generic.List<IntPtr>(); if (free && widget != null) sw.Add(widget.Handle); if (free && bars != null) sw.Add(bars.Handle); DockModule.SongWindows = sw.ToArray();
         }
         // 시작 버튼과 맨 왼쪽 앱 버튼의 자리 (창 크기로는 실제 버튼 위치를 알 수 없다)
         static void FindButtons(IntPtr tb, out Rectangle start, out Rectangle app)

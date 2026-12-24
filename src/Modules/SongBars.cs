@@ -63,12 +63,12 @@ namespace SGCtoys
         protected TaskbarChild(IntPtr parent, Rectangle at, bool through)
         {
             Parent2 = parent; this.at = at;
-            CreateHandle(new CreateParams { Caption = "SongDeck", Parent = parent, X = at.X, Y = at.Y, Width = at.Width, Height = at.Height, Style = unchecked((int)0x54000000) /*CHILD|VISIBLE|CLIPSIBLINGS*/, ExStyle = 0x08080080 /*NOACTIVATE|LAYERED|TOOLWINDOW*/ | (through ? 0x20 : 0) /*TRANSPARENT: 클릭 통과*/ });
+            CreateHandle(new CreateParams { Caption = "SongDeck", Parent = parent, X = at.X, Y = at.Y, Width = at.Width, Height = at.Height, Style = parent == IntPtr.Zero ? unchecked((int)0x90000000) /*독 옆에 따로 뜰 때: POPUP|VISIBLE*/ : unchecked((int)0x54000000) /*CHILD|VISIBLE|CLIPSIBLINGS*/, ExStyle = 0x08080080 /*NOACTIVATE|LAYERED|TOOLWINDOW*/ | (parent == IntPtr.Zero ? 8 : 0) | (through ? 0x20 : 0) /*TRANSPARENT: 클릭 통과*/ });
         }
         public virtual void Dispose() { if (Alive) DestroyHandle(); else ReleaseHandle(); }
         protected bool Move(Rectangle r) // 크기가 바뀌면 true
         {
-            bool size = r.Size != at.Size; var prev = GetWindow(Handle, 3 /*HWNDPREV*/);
+            bool size = r.Size != at.Size; if (Parent2 == IntPtr.Zero) { if (r != at) { at = r; Native.SetWindowPos(Handle, new IntPtr(-1), r.X, r.Y, r.Width, r.Height, 0x10); } return size; } var prev = GetWindow(Handle, 3 /*HWNDPREV*/);
             if (r != at || (prev != IntPtr.Zero && prev != Buddy)) { at = r; Native.SetWindowPos(Handle, IntPtr.Zero, r.X, r.Y, r.Width, r.Height, 0x10 /*NOACTIVATE*/); } return size;
         }
         protected void Blit(Bitmap bmp)
