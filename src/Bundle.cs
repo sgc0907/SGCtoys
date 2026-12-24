@@ -31,15 +31,15 @@ namespace SGCtoys
         }
 
         // 설치 파일이 파일을 다 푼 뒤 한 번 부른다
-        public static int Install(bool startup, string settings)
+        public static int Install(string startup, string settings) // startup: 0 끔, 1 켬, 2 쓰던 대로
         {
             try
             {
                 if (settings != null && File.Exists(settings) && !File.Exists(Settings.FilePath)) try { Import(settings); } catch (Exception e) { SgcApp.StartLog("import: " + e.Message); }
                 Directory.CreateDirectory(Settings.Dir); File.WriteAllText(Path.Combine(Root, "installed.txt"), "SGCtoys 설치 폴더"); string exe = Application.ExecutablePath;
                 dynamic sh = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")); dynamic l = sh.CreateShortcut(Link); l.TargetPath = exe; l.WorkingDirectory = Root; l.Save();
-                using (var k = Registry.CurrentUser.CreateSubKey(Key)) { k.SetValue("DisplayName", "SGCtoys"); k.SetValue("DisplayIcon", exe); k.SetValue("DisplayVersion", File.GetLastWriteTime(exe).ToString("yyyy.M.d")); k.SetValue("InstallLocation", Root); k.SetValue("UninstallString", "\"" + exe + "\" --uninstall"); k.SetValue("NoModify", 1); k.SetValue("NoRepair", 1); }
-                Startup.Set(startup); Startup.ClearUserExit(); return 0; // 설치 파일이 끈 것을 사용자가 끈 것으로 보지 않게
+                using (var k = Registry.CurrentUser.CreateSubKey(Key)) { k.SetValue("DisplayName", "SGCtoys"); k.SetValue("DisplayIcon", exe); k.SetValue("DisplayVersion", Updater.Mine.ToString()); k.SetValue("InstallLocation", Root); k.SetValue("UninstallString", "\"" + exe + "\" --uninstall"); k.SetValue("NoModify", 1); k.SetValue("NoRepair", 1); }
+                if (startup != "2") Startup.Set(startup != "0"); else if (Startup.IsEnabled()) Startup.Set(true); Startup.ClearUserExit(); return 0; // 설치 파일이 끈 것을 사용자가 끈 것으로 보지 않게
             }
             catch (Exception e) { SgcApp.StartLog("install: " + e); return 1; }
         }

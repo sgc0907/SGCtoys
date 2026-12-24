@@ -44,7 +44,7 @@ namespace SGCtoys
             int di = Array.IndexOf(args, "--dock-guard");
             if (di >= 0 && di + 1 < args.Length) { NativeBar.Guard(int.Parse(args[di + 1])); return; }
             int ii = Array.IndexOf(args, "--install");
-            if (ii >= 0) { Environment.ExitCode = Bundle.Install(ii + 1 >= args.Length || args[ii + 1] != "0", ii + 2 < args.Length ? args[ii + 2] : null); return; }
+            if (ii >= 0) { Environment.ExitCode = Bundle.Install(ii + 1 < args.Length ? args[ii + 1] : "1", ii + 2 < args.Length ? args[ii + 2] : null); return; }
             if (Array.IndexOf(args, "--uninstall") >= 0) { Environment.ExitCode = Bundle.Uninstall(Array.IndexOf(args, "/quiet") >= 0); return; }
             int pi = Array.IndexOf(args, "--play");
             if (pi >= 0) { Environment.ExitCode = PlayShell.Run(pi + 1 < args.Length ? args[pi + 1] : null); return; }
@@ -199,6 +199,10 @@ namespace SGCtoys
 
             tray = Ui.NewTray(1); tray.Icon = iconOn; tray.Text = Program.AppName; tray.ContextMenuStrip = menu; tray.Visible = true;
             tray.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) ShowDashboard(); };
+            var up = new ToolStripMenuItem("", null, delegate { if (!Updater.Busy) Updater.Install(); ShowDashboard(); }) { Visible = false }; menu.Items.Insert(1, up); menu.Opening += delegate { var v = Updater.Newer; up.Visible = v != null; up.Text = Updater.Busy ? Updater.Status : v + " 버전으로 업데이트"; };
+            bool news = false; tray.BalloonTipClicked += delegate { if (news) ShowDashboard(); }; tray.BalloonTipClosed += delegate { news = false; };
+            Updater.Start((v, fresh) => RunOnUi(() => { if (!fresh) return; news = true; tray.ShowBalloonTip(5000, "SGCtoys", v + " 버전이 나왔어요. 원할 때 S 아이콘 메뉴나 대시보드에서 업데이트하세요.", ToolTipIcon.None); }));
+            string after = Updater.After(); if (after != null) tray.ShowBalloonTip(4000, "SGCtoys", after, ToolTipIcon.None);
 
             msgWindow = new MessageWindow(this);
             SystemEvents.SessionSwitch += OnSessionSwitch;

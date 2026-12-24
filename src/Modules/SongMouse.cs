@@ -8,6 +8,7 @@ namespace SGCtoys
     static class SongMouse
     {
         static readonly object gate = new object(); static Rectangle corner; public static Rectangle Corner { get { lock (gate) return corner; } set { lock (gate) corner = value; } } static Rectangle plate; public static Rectangle Plate { get { lock (gate) return plate; } set { lock (gate) plate = value; } } // 판과 화면 구석 사이의 빈틈까지
+        static Rectangle idle; public static Rectangle Idle { get { lock (gate) return idle; } set { lock (gate) idle = value; } } static uint tapAt; static int tapX, tapY; [System.Runtime.InteropServices.DllImport("user32.dll")] static extern uint GetDoubleClickTime(); // 곡이 없어 비어 있는 자리
         const uint Quiet = 250; // 휠이 이만큼(ms) 쉬어야 다음 곡으로 또 넘긴다. 세게 굴려도 한 곡만 넘어가게
         static uint last; static bool spent, midHeld, leftHeld; static int turn;
 
@@ -16,6 +17,10 @@ namespace SGCtoys
         {
             if (msg == 0x208) { bool h = midHeld; midHeld = false; return h; }
             if (msg == 0x202) { if (!leftHeld) return false; leftHeld = false; if (Corner.Contains(x, y)) Do(3); return true; }
+            if (msg == 0x207 && Settings.Current.SongMouse && Idle.Contains(x, y))
+            {
+                if (!Bottom(under())) return false; midHeld = true; if (tapAt != 0 && time - tapAt <= GetDoubleClickTime() + 100 && Math.Abs(x - tapX) < 16 && Math.Abs(y - tapY) < 16) { tapAt = 0; Do(4); } else { tapAt = time; tapX = x; tapY = y; } return true;
+            }
             var c = Corner; if (c.IsEmpty || !Settings.Current.SongMouse) return false; bool near = c.Contains(x, y); if (!near && msg == 0x201) return false;
             var w = under(); bool mine = Array.IndexOf(DockModule.SongWindows, w) >= 0 || (w != IntPtr.Zero && w == DockModule.SongPane); if (msg == 0x201 && Plate.Contains(x, y)) return false; /*판 위는 판이 직접 받는다. 둘레의 그림자도 우리 창이라 구석 클릭은 여기서 받아야 한다*/ if (!mine && !(near && Bottom(w))) return false; // 다른 창이 덮고 있으면 건드리지 않는다
             if (msg == 0x201) { leftHeld = true; return true; } if (msg == 0x207) { midHeld = true; Do(1); return true; }

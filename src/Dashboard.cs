@@ -352,6 +352,13 @@ namespace SGCtoys
             startup.CheckedChanged += delegate { if (syncing) return; Startup.Set(startup.Checked); Save(); };
             syncers.Add(() => startup.SetSilently(Startup.IsEnabled()));
             page.Controls.Add(new Card().Add(Row("Windows 시작 시 실행", "로그인하면 트레이에서 조용히 시작해요.", startup)));
+            var get = new PushButton { Text = "지금 확인", AutoSize = true }; var upRow = Row("업데이트", " ", get); var say = (Label)((TableLayoutPanel)upRow).GetControlFromPosition(0, 0).Controls[1]; var look = new Timer { Interval = 300 }; get.Disposed += delegate { look.Dispose(); };
+            Action upShow = () =>
+            {
+                var v = Updater.Newer; string t = "지금 " + Updater.Mine + " 버전이에요. " + (Updater.Status.Length > 0 ? Updater.Status : v != null ? v + " 버전이 나왔어요." + (Updater.Installed ? "" : " 직접 빌드한 폴더라 페이지만 열어요.") : ""); if (say.Text != t) say.Text = t;
+                string b = Updater.Busy ? (v != null ? "멈추기" : "확인 중") : v == null ? "지금 확인" : Updater.Installed ? "업데이트" : "페이지 열기"; if (get.Text != b) { get.Text = b; get.Primary = v != null && !Updater.Busy; get.Invalidate(); }
+            }; look.Tick += delegate { upShow(); }; upShow(); look.Start(); get.Click += delegate { if (Updater.Busy) Updater.Cancel(); else if (Updater.Newer != null) Updater.Install(); else Updater.Check(null); upShow(); };
+            page.Controls.Add(new Card().Add(upRow).Add(Divider()).Add(Row("새 버전 자동 확인", "하루에 몇 번 GitHub에서 버전만 확인하고 새 버전은 한 번만 알려요. 누르기 전에는 받지 않아요.", BoundToggle(() => Settings.Current.UpdateCheck, v => Settings.Current.UpdateCheck = v))));
             page.Controls.Add(Section("찾기와 번역"));
             page.Controls.Add(Group(
                 ModuleRow("\uE721", "FindDeck", "Alt+Space로 파일, 프로그램, 계산을 한 번에 찾기", () => Settings.Current.FindEnabled, v => Settings.Current.FindEnabled = v),

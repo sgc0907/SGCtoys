@@ -14,7 +14,7 @@ namespace SGCtoys
                 .Add(Row("곡이 바뀌면 창 띄우기", "독 옆의 곡 정보가 잠깐 커졌다가 돌아가요. 독을 쓰지 않으면 화면 위쪽 가운데에 떠요.", BoundToggle(() => Settings.Current.SongOnChange, v => Settings.Current.SongOnChange = v))).Add(Divider())
                 .Add(Row("볼륨 키를 누를 때도 창 띄우기", "재생 중일 때만 떠요. 재생·이전·다음 키를 누르면 항상 떠요.", BoundToggle(() => Settings.Current.SongOnVolume, v => Settings.Current.SongOnVolume = v))));
             page.Controls.Add(Section("마우스로 조작"));
-            page.Controls.Add(new Card().Add(Row("독 옆 곡 정보에서 휠로 곡 넘기기", "휠을 아래로 굴리면 다음 곡, 위로 굴리면 이전 곡, 휠 버튼을 누르면 재생하거나 멈춰요. 화면 왼쪽 아래 구석에서도 돼요. CD를 눌러도 재생하거나 멈춰요.", BoundToggle(() => Settings.Current.SongMouse, v => Settings.Current.SongMouse = v))));
+            page.Controls.Add(new Card().Add(Row("독 옆 곡 정보에서 휠로 곡 넘기기", "휠을 아래로 굴리면 다음 곡, 위로 굴리면 이전 곡, 휠 버튼을 누르면 재생하거나 멈춰요. 화면 왼쪽 아래 구석에서도 돼요. CD를 눌러도 재생하거나 멈춰요. 재생 중인 곡이 없어 비어 있을 때 휠 버튼을 두 번 누르면 Spotify를 켜고 바로 재생해요.", BoundToggle(() => Settings.Current.SongMouse, v => Settings.Current.SongMouse = v))));
             page.Controls.Add(Section("위젯 추가 기능"));
             page.Controls.Add(new Card()
                 .Add(Row("소리 막대", "재생 중에 소리에 맞춰 움직이는 막대 15개를 위젯 옆에 보여 줘요. 켜면 CPU를 조금 써요.", BoundToggle(() => Settings.Current.SongBars, v => Settings.Current.SongBars = v))).Add(Divider())

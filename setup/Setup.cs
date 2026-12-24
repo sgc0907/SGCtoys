@@ -18,14 +18,14 @@ static class Setup
     [STAThread]
     static int Main(string[] a)
     {
-        string set = Path.Combine(Path.GetDirectoryName(Application.ExecutablePath), "SGCtoys-settings.json"); if (!File.Exists(set)) set = null; if (Array.IndexOf(a, "/quiet") >= 0) { try { Install(true, set, p => { }); Process.Start(Exe, "--startup"); return 0; } catch (Exception e) { Console.Error.WriteLine(e); File.WriteAllText(Path.Combine(Path.GetTempPath(), "SGCtoys-setup.log"), e.ToString()); return 1; } }
+        string set = Path.Combine(Path.GetDirectoryName(Application.ExecutablePath), "SGCtoys-settings.json"); if (!File.Exists(set)) set = null; if (Array.IndexOf(a, "/quiet") >= 0) { bool had = File.Exists(Exe); try { Install(had ? 2 : 1, set, p => { }); Process.Start(Exe, "--startup"); return 0; } catch (Exception e) { Console.Error.WriteLine(e); File.WriteAllText(Path.Combine(Path.GetTempPath(), "SGCtoys-setup.log"), e.ToString()); if (had) try { Process.Start(Exe); } catch (Exception) { } /* 업데이트에 실패해도 쓰던 것은 다시 켠다 */ return 1; } }
         SetProcessDPIAware(); Application.EnableVisualStyles(); float s; using (var g = Graphics.FromHwnd(IntPtr.Zero)) s = g.DpiX / 96f; Func<double, int> d = v => (int)(v * s); bool again = File.Exists(Exe);
         var f = new Form { Text = "SGCtoys 설치", ClientSize = new Size(d(440), d(230)), FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false, StartPosition = FormStartPosition.CenterScreen, BackColor = Color.White, Font = new Font("Malgun Gothic", 9.5f), Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath) };
         var title = new Label { Text = "SGCtoys", Font = new Font("Segoe UI", 20, FontStyle.Bold), AutoSize = true, Location = new Point(d(24), d(18)) }; var note = new Label { Text = (again ? "이미 설치돼 있어요. 새 버전으로 바꾸고 설정은 그대로 둬요." : "이 PC의 내 계정에 설치해요. 관리자 권한은 필요 없어요.") + (set != null ? "\n옆에 있는 설정 파일도 함께 가져와요." : ""), Location = new Point(d(27), d(66)), Size = new Size(d(390), d(46)) };
-        var start = new CheckBox { Text = "Windows를 켤 때 같이 시작", Checked = true, AutoSize = true, Location = new Point(d(28), d(122)) }; var bar = new ProgressBar { Location = new Point(d(28), d(156)), Size = new Size(d(384), d(8)), Visible = false }; var go = new Button { Text = again ? "업데이트" : "설치", Location = new Point(d(302), d(180)), Size = new Size(d(110), d(32)), FlatStyle = FlatStyle.System }; f.Controls.AddRange(new Control[] { title, note, start, bar, go }); f.AcceptButton = go; bool busy = false, done = false; f.FormClosing += (o, e) => { if (busy) e.Cancel = true; };
+        var start = new CheckBox { Text = "Windows를 켤 때 같이 시작", Checked = true, Visible = !again, AutoSize = true, Location = new Point(d(28), d(122)) }; var bar = new ProgressBar { Location = new Point(d(28), d(156)), Size = new Size(d(384), d(8)), Visible = false }; var go = new Button { Text = again ? "업데이트" : "설치", Location = new Point(d(302), d(180)), Size = new Size(d(110), d(32)), FlatStyle = FlatStyle.System }; f.Controls.AddRange(new Control[] { title, note, start, bar, go }); f.AcceptButton = go; bool busy = false, done = false; f.FormClosing += (o, e) => { if (busy) e.Cancel = true; };
         go.Click += delegate
         {
-            if (done) { f.Close(); return; } bool on = start.Checked; busy = true; go.Enabled = start.Enabled = false; bar.Visible = true; note.Text = "설치하는 중이에요…";
+            if (done) { f.Close(); return; } int on = again ? 2 : start.Checked ? 1 : 0; busy = true; go.Enabled = start.Enabled = false; bar.Visible = true; note.Text = "설치하는 중이에요…";
             new Thread(() =>
             {
                 string err = null; try { Install(on, set, p => f.BeginInvoke((Action)(() => bar.Value = p))); Process.Start(Exe); } catch (Exception e) { err = e.Message; }
@@ -35,7 +35,7 @@ static class Setup
         Application.Run(f); return 0;
     }
 
-    static void Install(bool startup, string settings, Action<int> progress)
+    static void Install(int startup, string settings, Action<int> progress)
     {
         Directory.CreateDirectory(Dir); Stop();
         using (var z = new ZipArchive(Assembly.GetExecutingAssembly().GetManifestResourceStream("payload.zip")))
@@ -48,7 +48,7 @@ static class Setup
                 for (int k = 0; ; k++) try { if (File.Exists(to)) File.Delete(to); File.Move(tmp, to); break; } catch (Exception) { if (k > 20) throw new IOException(Path.GetFileName(to) + " 파일을 다른 프로그램이 쓰고 있어요. SGCtoys 창을 모두 닫고 다시 눌러 주세요."); Thread.Sleep(250); }
             }
         }
-        using (var p = Process.Start(new ProcessStartInfo(Exe, "--install " + (startup ? "1" : "0") + (settings == null ? "" : " \"" + settings + "\"")) { UseShellExecute = false })) { p.WaitForExit(); if (p.ExitCode != 0) throw new Exception("등록하지 못했어요."); }
+        using (var p = Process.Start(new ProcessStartInfo(Exe, "--install " + startup + (settings == null ? "" : " \"" + settings + "\"")) { UseShellExecute = false })) { p.WaitForExit(); if (p.ExitCode != 0) throw new Exception("등록하지 못했어요."); }
     }
     // 켜져 있는 SGCtoys를 끈다 (어느 폴더에서 켰든 하나만 돌 수 있음)
     static void Stop()

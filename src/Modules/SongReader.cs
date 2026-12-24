@@ -13,7 +13,7 @@ namespace SGCtoys
 {
     class Song
     {
-        public string App = "", Title = "", Artist = ""; public bool Playing, CanNext, CanPrev, CanShuffle, CanRepeat, CanSeek, Shuffle; public int Repeat; // 0 없음, 1 한 곡, 2 전체
+        public string App = "", Title = "", Artist = ""; public bool Playing, CanNext, CanPrev, CanShuffle, CanRepeat, CanSeek, Shuffle, Hold; /*진짜 곡이 아니라 "켜는 중" 안내*/ public int Repeat; // 0 없음, 1 한 곡, 2 전체
         public TimeSpan Position, Length; public DateTime At; // At 시각의 Position
         public Bitmap Art; // 바뀔 때만 새로 만든다. 화면 쪽이 갖고 정리한다
         public string Key { get { return App + "\n" + Title + "\n" + Artist; } }
@@ -49,6 +49,23 @@ namespace SGCtoys
             }
         }
 
+        // Spotify를 켜고 재생이 시작될 때까지 돕는다. 재생 정보가 이미 있으면 그쪽으로, 없으면 Spotify 창에 재생 키를 보낸다
+        DateTime askUntil, askNext, askSeen; volatile bool ask; public bool Asking { get { return ask; } }
+        public void PlaySpotify() { askSeen = DateTime.MinValue; askNext = DateTime.MinValue; askUntil = DateTime.UtcNow.AddSeconds(30); ask = true; wake.Set(); }
+        void Ask(GlobalSystemMediaTransportControlsSessionManager m)
+        {
+            var now = DateTime.UtcNow; if (now > askUntil) { ask = false; return; } GlobalSystemMediaTransportControlsSession s = null; foreach (var x in m.GetSessions()) if ((x.SourceAppUserModelId ?? "").IndexOf("spotify", StringComparison.OrdinalIgnoreCase) >= 0) s = x;
+            if (s != null && Playing(s)) { ask = false; return; } if (now < askNext) return; if (s != null) { Get(s.TryPlayAsync()); askNext = now.AddSeconds(3); return; }
+            var h = SpotifyWindow(); if (h == IntPtr.Zero) return; if (askSeen == DateTime.MinValue) { askSeen = now; askNext = now.AddSeconds(1.5); return; } // 창이 막 떴을 때는 아직 키를 받지 못한다
+            PostMessage(h, 0x319 /*WM_APPCOMMAND*/, h, (IntPtr)(14 << 16) /*재생·멈춤*/); askNext = now.AddSeconds(4); // 켜고 끄는 키라서 시작됐는지 충분히 보고 다시 보낸다
+        }
+        static IntPtr SpotifyWindow()
+        {
+            var ids = new HashSet<uint>(); foreach (var p in System.Diagnostics.Process.GetProcessesByName("Spotify")) using (p) ids.Add((uint)p.Id); if (ids.Count == 0) return IntPtr.Zero; IntPtr hit = IntPtr.Zero;
+            EnumWindows((h, l) => { uint id; GetWindowThreadProcessId(h, out id); if (!ids.Contains(id) || !Win.ClassName(h).StartsWith("Chrome_WidgetWin", StringComparison.Ordinal) || Win.Title(h).Length == 0) return true; hit = h; return !IsWindowVisible(h); }, IntPtr.Zero); return hit;
+        }
+        delegate bool EnumProc(IntPtr h, IntPtr l); [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool EnumWindows(EnumProc p, IntPtr l); [System.Runtime.InteropServices.DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint id); [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h); [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+
         void Run()
         {
             GlobalSystemMediaTransportControlsSessionManager m = null; GlobalSystemMediaTransportControlsSession cur = null; int fails = 0;
@@ -59,7 +76,7 @@ namespace SGCtoys
                 try
                 {
                     if (m == null) { m = Get(GlobalSystemMediaTransportControlsSessionManager.RequestAsync()); m.CurrentSessionChanged += delegate { wake.Set(); }; m.SessionsChanged += delegate { wake.Set(); }; }
-                    if (Settings.Current.SongPauseOthers) PauseOthers(m); else playing = null;
+                    if (Settings.Current.SongPauseOthers) PauseOthers(m); else playing = null; if (ask) Ask(m);
                     var s = Pick(m);
                     if (!ReferenceEquals(s, cur))
                     {
@@ -74,7 +91,7 @@ namespace SGCtoys
                 {   // 앱이 막 꺼지는 중이면 흔히 난다. 계속되면 처음부터 다시 연결
                     if (fails++ == 3) { SgcApp.StartLog("song: " + e.Message); m = null; cur = null; changed(null); }
                 }
-                wake.WaitOne(fails > 0 ? Math.Min(30000, 400 * fails)   : Settings.Current.SongPauseOthers ? 1000 : 5000); // 알림이 빠지는 앱이 있어 5초마다 한 번은 다시 본다
+                wake.WaitOne(ask && fails == 0 ? 400 : fails > 0 ? Math.Min(30000, 400 * fails)   : Settings.Current.SongPauseOthers ? 1000 : 5000); // 알림이 빠지는 앱이 있어 5초마다 한 번은 다시 본다
                 if (!stop) Thread.Sleep(60); // 곡이 바뀔 때 알림이 여러 번 몰려 온다
             }
         }

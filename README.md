@@ -4,12 +4,13 @@
 
 ## 새 PC에 설치하기
 
-1. 아래 두 파일을 **같은 폴더**에 받아요.
-   - [SGCtoys-Setup.exe](https://github.com/sgc0907/SGCtoys/releases/latest/download/SGCtoys-Setup.exe)
+1. [SGCtoys-Setup.exe](https://github.com/sgc0907/SGCtoys/releases/latest/download/SGCtoys-Setup.exe)를 받아요.
 2. `SGCtoys-Setup.exe`를 실행하고 **설치**를 눌러요. 관리자 권한은 필요 없어요.
 3. Windows가 경고하면 **추가 정보 → 실행**을 눌러요. 서명이 없는 파일이라 그래요.
 
-설정 파일은 이름이 `SGCtoys-settings.json` 그대로여야 하고, SGCtoys를 처음 설치하는 PC에서만 자동으로 적용돼요. 이미 쓰던 PC라면 대시보드 **일반 → 설정 가져오기**로 넣어요.
+새 버전이 나오면 한 번 알려 줘요. 대시보드 **일반 → 업데이트**를 누르면 받아서 바꿔요. 자동 확인은 끌 수 있어요.
+
+다른 PC의 설정을 옮기려면 대시보드 **일반 → 설정 옮기기**에서 내보내고 가져와요.
 
 ### 따로 해야 하는 것
 
@@ -32,7 +33,7 @@
 | GlassLook | 유리판의 투명도, 흐림, 테두리 빛, 굴절, 그림자 고르기 |
 | KeyLayer | CapsLock 레이어, Alt+키로 앱 전환 |
 | VolumeFlyout | 화면 모서리에 작은 볼륨 표시 |
-| SongDeck | 재생 중인 곡 표시. 독을 쓰면 도는 CD로 보이고 곡이 바뀌면 커졌다가 돌아감. 그 위에서 휠로 곡 넘기기, 휠 버튼으로 재생·멈춤 |
+| SongDeck | 재생 중인 곡 표시. 독을 쓰면 도는 CD로 보이고 곡이 바뀌면 커졌다가 돌아감. 그 위에서 휠로 곡 넘기기, 휠 버튼으로 재생·멈춤. 비어 있을 때 휠 버튼을 두 번 누르면 Spotify 재생 |
 | SnapClip · PasteDrop | F1 화면 캡처, 탐색기에 붙여넣으면 이미지 파일로 저장 |
 | RecDeck | 화면 녹화 (Shift+F1) |
 | SyncDeck | Syncthing을 켜 두고 폴더와 기기 상태를 트레이에서 보기 |
@@ -49,15 +50,11 @@
 
 화면을 새로 만들 때 지킬 디자인 기준은 [docs/design.md](docs/design.md)에 있어요.
 
-## 설정 파일 새로 올리기
-
-저장소의 [`SGCtoys-settings.json`](SGCtoys-settings.json)은 2026년 12월 24일에 내보낸 설정이에요. 설정을 바꿔도 자동으로 올라가지 않아요. 대시보드 **일반 → 설정 내보내기**로 만든 파일로 저장소와 릴리스의 것을 바꿔 주세요.
-
 ## 직접 빌드하기
 
 - `find\build.cmd`: 파일 색인 도우미 `SGCfind.exe` 만들기. 바꾸면 대시보드에서 다시 켜야 적용돼요.
 - `build.cmd`: `SGCtoys.exe` 만들기. Windows에 들어 있는 컴파일러를 써요.
-- `tools/make-setup.ps1`: 설치 파일을 `dist` 폴더에 만들기. `models` 폴더의 엔진 파일, winget으로 설치한 FFmpeg, Visual Studio의 C++ 런타임이 필요해요.
+- `tools/make-setup.ps1`: 설치 파일을 `dist` 폴더에 만들기. 릴리즈 전에 `src/AssemblyInfo.cs`의 버전을 태그와 맞춰요. `models` 폴더의 엔진 파일, winget으로 설치한 FFmpeg, Visual Studio의 C++ 런타임이 필요해요.
 
 ## 설치 파일에 같이 들어 있는 프로그램
 
