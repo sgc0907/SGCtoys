@@ -65,13 +65,16 @@ namespace SGCtoys
             Parent2 = parent; this.at = at;
             CreateHandle(new CreateParams { Caption = "SongDeck", Parent = parent, X = at.X, Y = at.Y, Width = at.Width, Height = at.Height, Style = parent == IntPtr.Zero ? unchecked((int)0x90000000) /*독 옆에 따로 뜰 때: POPUP|VISIBLE*/ : unchecked((int)0x54000000) /*CHILD|VISIBLE|CLIPSIBLINGS*/, ExStyle = 0x08080080 /*NOACTIVATE|LAYERED|TOOLWINDOW*/ | (parent == IntPtr.Zero ? 8 : 0) | (through ? 0x20 : 0) /*TRANSPARENT: 클릭 통과*/ });
         }
-        public virtual void Dispose() { if (Alive) DestroyHandle(); else ReleaseHandle(); }
+        public virtual void Dispose() { if (last != null) { last.Dispose(); last = null; } if (Alive) DestroyHandle(); else ReleaseHandle(); }
         protected bool Move(Rectangle r) // 크기가 바뀌면 true
         {
             bool size = r.Size != at.Size; if (Parent2 == IntPtr.Zero) { if (r != at) { at = r; Native.SetWindowPos(Handle, new IntPtr(-1), r.X, r.Y, r.Width, r.Height, 0x10); } return size; } var prev = GetWindow(Handle, 3 /*HWNDPREV*/);
             if (r != at || (prev != IntPtr.Zero && prev != Buddy)) { at = r; Native.SetWindowPos(Handle, IntPtr.Zero, r.X, r.Y, r.Width, r.Height, 0x10 /*NOACTIVATE*/); } return size;
         }
-        protected void Blit(Bitmap bmp)
+        // 독 옆에서 올라오고 내려가는 동안에는 유리판이 대신 그린다. 그때는 창에 올리지 않고 그림만 갖고 있다가 알린다
+        public static Action Veil; Bitmap last; public Rectangle At { get { return at; } } public Bitmap Face() { return last == null ? null : (Bitmap)last.Clone(); } public void Reveal() { if (Alive && last != null) Put1(last); }
+        protected void Blit(Bitmap bmp) { if (last != null) last.Dispose(); last = bmp; if (Veil != null && Parent2 == IntPtr.Zero) Veil(); else Put1(bmp); }
+        void Put1(Bitmap bmp)
         {
             IntPtr sc = GetDC(IntPtr.Zero), dc = CreateCompatibleDC(sc), hb = bmp.GetHbitmap(Color.FromArgb(0)), old = SelectObject(dc, hb);
             try { var sz = new SZ { x = at.Width, y = at.Height }; var zero = new SZ(); var bf = new BLEND { alpha = 255, fmt = 1 }; UpdateLayeredWindow(Handle, sc, IntPtr.Zero, ref sz, dc, ref zero, 0, ref bf, 2); }
@@ -100,7 +103,7 @@ namespace SGCtoys
         void Render()
         {
             if (!Alive) return; float s = u.S, h = at.Height - 6 * s; bool mid = Settings.Current.SongBarsCentered;
-            using (var bmp = new Bitmap(at.Width, at.Height, System.Drawing.Imaging.PixelFormat.Format32bppPArgb))
+            var bmp = new Bitmap(at.Width, at.Height, System.Drawing.Imaging.PixelFormat.Format32bppPArgb); // Blit이 갖고 정리한다
             {
                 using (var g = Graphics.FromImage(bmp)) using (var b = new SolidBrush(u.Theme.Fill))
                 {

@@ -51,7 +51,7 @@ namespace SGCtoys
         }
         public void Post(Action a) { try { inv.BeginInvoke(a); } catch (InvalidOperationException) { } }
         public void Quit() { Context.ExitThread(); }
-        public void Dispose() { DockModule.SongWindows = new IntPtr[0]; if (SgcApp.Instance != null && SgcApp.Instance.Dock != null) SgcApp.Instance.Dock.Song(Rectangle.Empty); Reader.Stop(); check.Dispose(); if (widget != null) widget.Dispose(); if (bars != null) bars.Dispose(); flyout.Dispose(); inv.Dispose(); }
+        public void Dispose() { DockModule.SongWindows = new IntPtr[0]; if (SgcApp.Instance != null && SgcApp.Instance.Dock != null) Sink(SgcApp.Instance.Dock); Reader.Stop(); check.Dispose(); if (widget != null) widget.Dispose(); if (bars != null) bars.Dispose(); flyout.Dispose(); inv.Dispose(); }
 
         void Update(Song s)
         {
@@ -81,6 +81,12 @@ namespace SGCtoys
         public void SettingsChanged() { Reader.Refresh(); if (flyout.Visible) flyout.Open(1500); Relayout(); Redraw(); }
         static bool Other() { var tb = FindWindow("Shell_TrayWnd", null); return tb != IntPtr.Zero && Native.FindWindowEx(tb, IntPtr.Zero, null, "TaskbarWindow") != IntPtr.Zero && TestPlace == null; }
 
+        // 독 옆의 곡 정보가 올라오고 내려가는 동안: 유리판이 그림을 받아 같이 움직인다
+        bool up; int turn;
+        void Faces(DockModule dock) { var l = new System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<Rectangle, Bitmap>>(); foreach (var c in new TaskbarChild[] { widget, bars }) { var b = c == null ? null : c.Face(); if (b != null) l.Add(new System.Collections.Generic.KeyValuePair<Rectangle, Bitmap>(c.At, b)); } if (l.Count > 0) dock.SongFaces(l); }
+        void Rise(DockModule dock, Rectangle r) { if (up) { dock.Song(r, false, null); return; } up = true; int t = ++turn; TaskbarChild.Veil = () => Faces(dock); dock.Song(r, true, () => Post(() => { if (t != turn) return; TaskbarChild.Veil = null; if (widget != null) widget.Reveal(); if (bars != null) bars.Reveal(); dock.SongFaces(null); })); }
+        void Sink(DockModule dock) { if (!up) return; up = false; turn++; Faces(dock); TaskbarChild.Veil = null; dock.Song(Rectangle.Empty, false, null); }
+
         // 시작 버튼 옆 빈자리에 위젯을 맞춘다. 탐색기가 다시 켜지면 새 작업 표시줄에 다시 넣는다
         public void Relayout()
         {
@@ -88,9 +94,9 @@ namespace SGCtoys
             if (free) // DockBar를 쓸 때: 독 왼쪽 빈자리에 같은 유리판을 깔고 그 위에
             {
                 var room = dock.SongArea(); int bw = c.SongBars ? SongBars.WidthAt(S) : 0, bg = bw > 0 && c.SongWidget ? (int)(8 * S) : 0, h = (int)(40 * S), pad = (int)(12 * S), w = Math.Min(c.SongWidget ? (int)(300 * S) : 0, room.Width - 2 * pad - bg - bw); show = Now != null && (want || wantBars) && !room.IsEmpty && w >= (c.SongWidget ? (int)(160 * S) : 0);
-                if (show) { at = new Rectangle(room.X + pad, room.Y + (room.Height - h) / 2, w, h); ab = new Rectangle(want ? at.Right + bg : at.X, at.Y, bw, h); } dock.Song(show ? new Rectangle(room.X, room.Y, 2 * pad + (want ? w : 0) + (wantBars ? bw : 0) + (want && wantBars ? bg : 0), room.Height) : Rectangle.Empty);
+                if (show) { at = new Rectangle(room.X + pad, room.Y + (room.Height - h) / 2, w, h); ab = new Rectangle(want ? at.Right + bg : at.X, at.Y, bw, h); } var pane = show ? new Rectangle(room.X, room.Y, 2 * pad + (want ? w : 0) + (wantBars ? bw : 0) + (want && wantBars ? bg : 0), room.Height) : Rectangle.Empty; if (show) Rise(dock, pane); else Sink(dock);
             }
-            else if (show && GetWindowRect(tb, out r))
+            else if (Off() && show && GetWindowRect(tb, out r))
             {
                 if (DateTime.UtcNow > nextStart) { nextStart = DateTime.UtcNow.AddSeconds(start.IsEmpty ? 3 : 30); ThreadPool.QueueUserWorkItem(delegate { Rectangle x, y; FindButtons(tb, out x, out y); Post(() => { if (x != start || y != firstApp) { start = x; firstApp = y; Relayout(); } }); }); }
                 RECT k = r, t = r; var re = Native.FindWindowEx(tb, IntPtr.Zero, "ReBarWindow32", null); var ts = re == IntPtr.Zero ? re : Native.FindWindowEx(re, IntPtr.Zero, "MSTaskSwWClass", null); if (ts != IntPtr.Zero) GetWindowRect(ts, out k); var tn = Native.FindWindowEx(tb, IntPtr.Zero, "TrayNotifyWnd", null); if (tn != IntPtr.Zero) GetWindowRect(tn, out t);
@@ -103,8 +109,9 @@ namespace SGCtoys
             if (bars != null && (!show || !wantBars || bars.Parent2 != tb || !bars.Alive)) { bars.Dispose(); bars = null; }
             if (show && want) { if (widget == null) widget = new SongWidget(this, tb, at); widget.Buddy = bars == null ? IntPtr.Zero : bars.Handle; widget.Put(at); }
             if (show && wantBars) { if (bars == null) bars = new SongBars(this, tb, ab); bars.Buddy = widget == null ? IntPtr.Zero : widget.Handle; bars.Put(ab); }
-            var sw = new System.Collections.Generic.List<IntPtr>(); if (free && widget != null) sw.Add(widget.Handle); if (free && bars != null) sw.Add(bars.Handle); DockModule.SongWindows = sw.ToArray();
+            if (TaskbarChild.Veil != null) TaskbarChild.Veil(); var sw = new System.Collections.Generic.List<IntPtr>(); if (free && widget != null) sw.Add(widget.Handle); if (free && bars != null) sw.Add(bars.Handle); DockModule.SongWindows = sw.ToArray();
         }
+        bool Off() { if (up) { up = false; turn++; TaskbarChild.Veil = null; } return true; } // 독이 꺼지면 원래 작업 표시줄 안으로
         // 시작 버튼과 맨 왼쪽 앱 버튼의 자리 (창 크기로는 실제 버튼 위치를 알 수 없다)
         static void FindButtons(IntPtr tb, out Rectangle start, out Rectangle app)
         {
@@ -188,7 +195,7 @@ namespace SGCtoys
         public void Render()
         {
             var n = u.Now; if (n == null || !Alive) return; float s = u.S; Color fg = u.Theme.Text;
-            using (var bmp = new Bitmap(at.Width, at.Height, System.Drawing.Imaging.PixelFormat.Format32bppPArgb))
+            var bmp = new Bitmap(at.Width, at.Height, System.Drawing.Imaging.PixelFormat.Format32bppPArgb); // Blit이 갖고 정리한다
             {
                 using (var g = Graphics.FromImage(bmp)) using (var p = Ui.RoundRect(new RectangleF(0.5f, 0.5f, at.Width - 1, at.Height - 1), 6 * s))
                 {

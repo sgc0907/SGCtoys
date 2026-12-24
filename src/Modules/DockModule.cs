@@ -46,7 +46,10 @@ namespace SGCtoys
         public void Recheck() { if (!Enabled) try { using (var k = Registry.CurrentUser.OpenSubKey(@"Software\SGCtoys")) if (k != null && k.GetValue("DockHidTaskbar") != null) NativeBar.Restore(); } catch (Exception) { } }
         // SongDeck이 독 왼쪽에 앉을 자리 (화면 좌표). 독이 비켜 있으면 비어 있다
         public Rectangle SongArea() { var b = bar; return Enabled && ui != null && b != null ? b.Beside : Rectangle.Empty; }
-        public void Song(Rectangle r) { var u = ui; if (u != null) try { u.Invoke((Action)(() => bar.Song(r))); } catch (InvalidOperationException) { } }
+        // rise면 아래에서 튀어 올라오고 다 올라오면 up을 부른다. 빈 자리를 주면 아래로 내려간다
+        public void Song(Rectangle r, bool rise, Action up) { var u = ui; if (u != null) try { u.Invoke((Action)(() => bar.Song(r, rise, up))); } catch (InvalidOperationException) { } }
+        // 움직이는 동안 유리판이 대신 그릴 곡 정보 그림 (화면 좌표). null이면 진짜 창이 이어받았다
+        public void SongFaces(List<KeyValuePair<Rectangle, Bitmap>> l) { var u = ui; if (u != null) try { u.BeginInvoke((Action)(() => bar.SongFaces(l))); } catch (InvalidOperationException) { } }
         public static volatile IntPtr[] SongWindows = new IntPtr[0];
         public bool Over(IntPtr root) { var b = bar; return Enabled && b != null && b.Owns(root); }
     }
@@ -91,7 +94,35 @@ namespace SGCtoys
         [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr h); [DllImport("gdi32.dll")] static extern IntPtr CreateDIBSection(IntPtr h, ref BMI b, uint u, out IntPtr bits, IntPtr s, uint o); [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr h, IntPtr o); [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr o); [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr h);
     }
 
-    class DockSong : DockPane { public DockSong() { Text = "DockSong"; } public void At(Rectangle r) { Fit(r); } protected override void Plates(List<GlassPane> l) { l.Add(Plate(new RectangleF(0, 0, Width, S(64)))); } protected override Rectangle Floor() { return Rectangle.Empty; } protected override void Draw(Graphics g) { } }
+    // 곡 정보 밑에 까는 유리판. 띠용 하고 올라왔다가 슉 내려간다. 움직이는 동안에는 곡 정보도 여기서 같이 그려 한 덩어리로 보인다
+    class DockSong : DockPane
+    {
+        readonly Spring y = new Spring(); readonly Motion move; Rectangle at; public Rectangle At1 { get { return at; } } Action up; public Action Rested; List<KeyValuePair<Rectangle, Bitmap>> faces;
+        public DockSong() { Text = "DockSong"; y.Set(1); move = new Motion(this, Tick); }
+        float Down { get { return S(80); } } // 화면 아래로 다 숨는 거리
+        public bool Moving { get { return Visible && !y.Still; } }
+        public void At(Rectangle r) { at = r; Fit(new Rectangle(r.X - S(8), r.Y - S(18), r.Width + S(20), r.Height + S(26))); }
+        public void Rise(bool jump, Action up) { this.up = up; if (jump) y.Set(0); else { if (!Visible) y.Set(1); y.T = 0; } if (!Visible) { Paint1(); Show(); } Paint1(); if (jump) End1(); else move.Go(); }
+        public void Sink() { if (!Visible) return; up = null; y.T = 2.1f; Paint1(); move.Go(); } // 더 먼 곳을 겨눠서 느려지기 전에 화면을 벗어난다
+        public void Gone() { up = null; y.Set(1); Faces(null); if (Visible) Hide(); }
+        public void Faces(List<KeyValuePair<Rectangle, Bitmap>> l) { if (faces != null) foreach (var f in faces) f.Value.Dispose(); faces = l; if (Visible && !Moving) Paint1(); }
+        void End1() { var u = up; up = null; if (u != null) u(); if (Rested != null) Rested(); }
+        bool Tick(float dt)
+        {
+            if (y.T > 0) { y.Step(dt, .52f, .005f); if (y.X >= 1) { Gone(); if (Rested != null) Rested(); return false; } } else y.Bounce(dt, .44f, .50f, .004f);
+            Paint1(); if (!y.Still) return true; End1(); return false;
+        }
+        // 빠르게 움직이는 만큼 세로로 늘고, 되돌아올 때 납작해진다. 바닥 쪽을 기준으로 늘어난다
+        RectangleF Now1() { float q = y.Still ? 0 : Math.Max(-.08f, Math.Min(.10f, -y.V * .012f)); if (y.T > 0) q = Math.Min(.08f, y.V * .010f); float w = at.Width * (1 - .4f * q), h = at.Height * (1 + q); return new RectangleF(at.X - Left + (at.Width - w) / 2, at.Bottom - Top - h + y.X * Down, w, h); }
+        protected override void Plates(List<GlassPane> l) { l.Add(Plate(Now1())); }
+        protected override Rectangle Floor() { return Rectangle.Empty; }
+        protected override void Draw(Graphics g)
+        {
+            if (faces == null) return; var p = Now1(); float kx = p.Width / at.Width, ky = p.Height / at.Height; g.InterpolationMode = InterpolationMode.HighQualityBilinear;
+            foreach (var f in faces) g.DrawImage(f.Value, new RectangleF(p.X + (f.Key.X - at.X) * kx, p.Y + (f.Key.Y - at.Y) * ky, f.Key.Width * kx, f.Key.Height * ky), new RectangleF(0, 0, f.Value.Width, f.Value.Height), GraphicsUnit.Pixel);
+        }
+        protected override void OnHandleDestroyed(EventArgs e) { Faces(null); base.OnHandleDestroyed(e); }
+    }
 
     class DockBar : DockPane
     {
@@ -104,7 +135,7 @@ namespace SGCtoys
         void Full1()
         {
             if (ended) return; var f = Native.GetForegroundWindow(); bool on = Covers(f); if (on) filler = f; else if (full && Covers(filler) && f != filler) { Wev.R r; on = f == IntPtr.Zero || (Wev.GetWindowRect(f, out r) && !new Rectangle(r.L, r.T, r.W, r.H).IntersectsWith(screen)); } // 다른 모니터에서 일하는 동안에는 전체 화면 영상을 가리지 않는다
-            if (on == full) return; full = on; if (on) { if (peek != null) peek.Close(); Hide(); status.Hide(); if (song != null) song.Hide(); } else { Show(); status.Show(); TopMost = false; TopMost = true; Snap(); tray.Front(); }
+            if (on == full) return; full = on; if (on) { if (peek != null) peek.Close(); Hide(); status.Hide(); if (song != null) song.Gone(); } else { Show(); status.Show(); TopMost = false; TopMost = true; Snap(); tray.Front(); }
         }
         // 자리가 실제로 비었는지 보고, 아니면 다시 잡는다. 그래도 안 되면 작업 영역을 직접 줄인다
         int tries; void Room1()
@@ -134,14 +165,20 @@ namespace SGCtoys
             if (ended) return; ended = true; SgcApp.StartLog("dock off, " + Frames + " frames, " + (Total / Math.Max(1, Frames)).ToString("0.0") + "ms, worst " + Worst.ToString("0.0") + "ms"); SystemEvents.DisplaySettingsChanged -= Moved; slow.Stop(); fresh.Stop(); soon.Stop(); Wev.UnhookWinEvent(showHook); Wev.UnhookWinEvent(moveHook); if (peek != null) peek.Close(); tray.Straight(() => { var a = NativeBar.New(Handle); NativeBar.SHAppBarMessage(1, ref a); }); tray.Dispose(); NativeBar.Restore(); if (song != null) song.Close(); status.Close(); Close();
         }
         DockSong song; int rest; public Rectangle Beside { get { if (full || ended || rest == 0) return Rectangle.Empty; int l = screen.Left + S(8), r = rest - S(48); return r - l < S(120) ? Rectangle.Empty : new Rectangle(l, screen.Bottom - S(8) - PlateH, r - l, PlateH); } }
-        public void Song(Rectangle r) { if (ended) return; if (r.IsEmpty || full) { if (song != null) song.Hide(); return; } if (song == null) { song = new DockSong(); var h = song.Handle; } r.Height += S(8); if (song.Visible && song.Bounds == r) return; song.At(r); if (Back != null) song.Use(Back, Strip, Dark); if (!song.Visible) song.Show(); song.Redraw(); }
+        public void Song(Rectangle r, bool rise, Action up)
+        {
+            if (ended) return; if (full) { if (song != null) song.Gone(); return; } if (r.IsEmpty) { if (song != null) song.Sink(); return; }
+            if (song == null) { song = new DockSong { Rested = () => { if (owed) BeginInvoke((Action)Snap); } }; var h = song.Handle; } bool same = song.Visible && song.At1 == r; if (same && !rise) return;
+            if (!same) song.At(r); if (Back != null && !song.Visible) song.Use(Back, Strip, Dark); if (rise || !song.Visible) song.Rise(!rise, up); else song.Redraw();
+        }
+        public void SongFaces(List<KeyValuePair<Rectangle, Bitmap>> l) { if (!ended && song != null) song.Faces(l); else if (l != null) foreach (var f in l) f.Value.Dispose(); }
         public bool Owns(IntPtr h) { return h == Handle || (song != null && h == song.Handle) || Array.IndexOf(DockModule.SongWindows, h) >= 0 || (status != null && h == status.Handle); }
         void Moved(object o, EventArgs e) { try { BeginInvoke((Action)(() => { screen = Screen.PrimaryScreen.Bounds; Reserve(); Layout1(); Snap(); Place(); status.Place(); Redraw(); status.Redraw(); })); } catch (InvalidOperationException) { } }
         void Reserve() { tray.Straight(Reserve1); } void Reserve1() { var a = NativeBar.New(Handle); a.cb = 0x8123; NativeBar.SHAppBarMessage(0, ref a); a.edge = 3; a.l = screen.Left; a.r = screen.Right; a.b = screen.Bottom; a.t = a.b - S(76); NativeBar.SHAppBarMessage(2, ref a); a.t = a.b - S(76); NativeBar.SHAppBarMessage(3, ref a); var w = new RECT4(); SystemParametersInfo(0x30, 0, ref w, 0); SgcApp.StartLog("dock room: asked " + a.t + "-" + a.b + ", work bottom " + w.b); }
 
         // 독 뒤의 화면을 다시 찍는다. 찍는 동안만 독을 캡처에서 뺀다 (평소에는 화면 캡처에 독도 나온다)
         // 찍는 동안 0.1초쯤 멈추므로 움직일 때는 미뤘다가 멈춘 뒤에 찍는다. 녹화 중에는 독이 영상에서 깜빡이지 않게 쉬어 간다
-        bool owed; bool Busy() { if (amp.T > 0 || !amp.Still || held != null || !press.Still) return true; foreach (var a in apps) if (a.HopLeft > 0 || !a.Size.Still || !a.Slide.Still) return true; var r = SgcApp.Instance == null ? null : SgcApp.Instance.Record; return r != null && r.Recording; }
+        bool owed; bool Busy() { if (amp.T > 0 || !amp.Still || held != null || !press.Still || (song != null && song.Moving)) return true; foreach (var a in apps) if (a.HopLeft > 0 || !a.Size.Still || !a.Slide.Still) return true; var r = SgcApp.Instance == null ? null : SgcApp.Instance.Record; return r != null && r.Recording; }
         void Snap()
         {
             if (full || ended) return; if (glass.Has && Busy()) { owed = true; return; } owed = false; var strip = new Rectangle(screen.Left, screen.Bottom - S(90), screen.Width, S(90)); var hs = new List<IntPtr> { Handle, status.Handle }; if (song != null) hs.Add(song.Handle); hs.AddRange(DockModule.SongWindows); try { if (Visible) { foreach (var h in hs) SetWindowDisplayAffinity(h, 0x11); Wev.DwmFlush(); } glass.Take(strip, s); } catch (Exception) { } finally { foreach (var h in hs) SetWindowDisplayAffinity(h, 0); }
