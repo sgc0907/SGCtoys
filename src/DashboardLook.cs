@@ -21,7 +21,7 @@ namespace SGCtoys
                 .Add(Row("독 아래 빈칸", "독과 화면 아래쪽 끝 사이예요.", Slide(0, 60, 8, () => c().DockEdge, v => c().DockEdge = v, "px"))).Add(Divider())
                 .Add(Row("독 안쪽 여백", "아이콘 위아래와 유리판 사이예요. 늘리면 독이 두꺼워져요.", Slide(0, 40, 8, () => c().DockPad, v => c().DockPad = v, "px")))
                 .Add(ButtonBar("원래 값으로", (Action)(() => { c().DockPad = c().DockEdge = c().DockTop = 8; Settings.Save(); }))));
-            page.Controls.Add(new Card().Add(Row("숨긴 아이콘을 무지개색 순서로", "시계 옆 화살표를 누르면 나오는 아이콘이에요. 끄면 끌어서 바꾼 순서를 따라요.", BoundToggle(() => c().TrayRainbow, v => { c().TrayRainbow = v; Settings.Save(); })))); return page;
+            page.Controls.Add(new Card().Add(Row("입력 언어", "시계 옆에 한글이면 가, 영문이면 A를 보여 줘요. 누르면 한/영이 바뀌어요.", BoundToggle(() => c().DockIme, v => { c().DockIme = v; Settings.Save(); }))).Add(Divider()).Add(Row("숨긴 아이콘을 무지개색 순서로", "시계 옆 화살표를 누르면 나오는 아이콘이에요. 끄면 끌어서 바꾼 순서를 따라요.", BoundToggle(() => c().TrayRainbow, v => { c().TrayRainbow = v; Settings.Save(); })))); return page;
         }
 
         Control BuildClock()

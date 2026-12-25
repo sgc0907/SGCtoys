@@ -58,6 +58,7 @@ namespace SGCtoys
         [DataMember] public bool TrayRainbow;          // 숨긴 아이콘을 무지개색 순서로
         [DataMember] public int DockStart;             // 시작 단추 앞에 있는 고정한 앱 수. -1이면 맨 끝
         [DataMember] public int DockPad, DockEdge, DockTop; // 독 안쪽 여백, 아래 빈칸, 위 빈칸 (px)
+        [DataMember] public bool DockIme;              // 시계 옆에 입력 언어(가/A)
         [DataMember] public bool DockClockEnabled;     // DockClock: 독 시계 고치기
         [DataMember] public int DockClockSize;         //  %, 70~140
         [DataMember] public bool DockClockSeconds, DockClockDate;
@@ -132,7 +133,7 @@ namespace SGCtoys
             SongFilterApps = "";
             LockKeyCaps = LockKeyNum = LockKeyScroll = LockKeyInsert = LockKeyHangul = true; // LockKeysEnabled는 꺼짐
             RecordEnabled = true;
-            DockPad = DockEdge = DockTop = 8; DockClockSize = 100; DockClockSeconds = DockClockDate = true;
+            DockPad = DockEdge = DockTop = 8; DockIme = true; DockClockSize = 100; DockClockSeconds = DockClockDate = true;
             GlassClear = GlassRim = GlassBend = GlassShade = 50; GlassBlur = 100;
             FindEnabled = true;
             FindHotkey = "Alt+Space";

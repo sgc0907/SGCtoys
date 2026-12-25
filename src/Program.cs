@@ -232,7 +232,7 @@ namespace SGCtoys
             invoker.BeginInvoke((Action)(() => { MakeTrayIcons(); Apply(); if (Ui.LoadTheme() && dashboard != null && !dashboard.IsDisposed) dashboard = dashboard.Remake(); }));
         }
 
-        string look; public void Restyle() { var s = Settings.Current; string k = GlassLook.Key + "|" + s.DockPad + "," + s.DockEdge + "," + s.DockTop + "|" + s.DockClockEnabled + s.DockClockSize + s.DockClockSeconds + s.DockClockDate; if (Song != null) Song.Restyle(); if (k == look) return; look = k; Dock.Restyle(); Sizes.Restyle(); } // 유리와 시계 모양
+        string look; public void Restyle() { var s = Settings.Current; string k = GlassLook.Key + "|" + s.DockPad + "," + s.DockEdge + "," + s.DockTop + "|" + s.DockIme + s.DockClockEnabled + s.DockClockSize + s.DockClockSeconds + s.DockClockDate; if (Song != null) Song.Restyle(); if (k == look) return; look = k; Dock.Restyle(); Sizes.Restyle(); } // 유리와 시계 모양
 
         // 설정을 모듈과 트레이에 반영
         void FirstIdle(object sender, EventArgs e) { Application.Idle -= FirstIdle; StartLog("ready (tray + hooks)"); }

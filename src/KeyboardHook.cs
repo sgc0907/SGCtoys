@@ -186,6 +186,7 @@ namespace SGCtoys
             // 뗌을 놓치면(그사이 관리자 창이 앞에 오는 등) 모듈은 아직 눌린 줄 알고 다음 누름을 반복 입력으로 본다. 반복보다 오래 쉬었다 온 누름이면 먼저 뗀 것으로 알린다
             if (vk < 256) { uint was = downAt[vk]; downAt[vk] = up ? 0 : Math.Max(1, k.time); if (!up && was != 0 && k.time - was > repeatGap) foreach (var m in modules) if (m.Enabled) try { m.OnKey(vk, true, excluded); } catch { } }
 
+            if (vk == 0x15 && !up) { var ime = DockIme.Key; if (ime != null) ime(); }
             foreach (var m in modules)
             {
                 if (!m.Enabled) continue;
