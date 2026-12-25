@@ -1,5 +1,5 @@
 // LingoDeck 번역 엔진: PC 안에서 TranslateGemma(Google)를 llama.cpp 서버로 돌린다. 글은 PC 밖으로 나가지 않는다.
-// 쓸 때만 켜고(약 5초, 그래픽 메모리 4.3GB) 한동안 안 쓰면 꺼서 메모리를 돌려준다.
+// 쓸 때만 켜고(모델이 SSD에 있을 때 몇 초, 하드디스크면 30초 넘게, 그래픽 메모리 4.3GB) 한동안 안 쓰면 꺼서 메모리를 돌려준다.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -82,7 +82,7 @@ namespace SGCtoys
         [DataContract] class Res { [DataMember] public string content; [DataMember] public bool stop; }
 
         static readonly object gate = new object(); // 한 번에 한 번역만
-        static Process server; static int port; static string key; static DateTime last; static Timer idle; static IntPtr job;
+        static Process server; static volatile bool ready; static string tail = ""; static int port; static string key; static DateTime last; static Timer idle; static IntPtr job;
         static volatile HttpWebRequest active;
 
         public static string Root { get { return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "models"); } }
@@ -173,24 +173,30 @@ namespace SGCtoys
 
         static void Start(Func<bool> canceled, Action<string> status)
         {
-            last = DateTime.UtcNow; if (Running) return;
-            string exe = Exe, model = Model; if (exe == null || model == null) throw new FileNotFoundException("번역 모델 파일이 없어요. (" + Root + ")");
-            status("번역기를 켜는 중… (5~8초)");
-            var l = new TcpListener(IPAddress.Loopback, 0); l.Start(); port = ((IPEndPoint)l.LocalEndpoint).Port; l.Stop();
-            key = Guid.NewGuid().ToString("N"); // 같은 PC의 다른 프로그램·웹페이지가 쓰지 못하게
-            var si = new ProcessStartInfo(exe, "-m \"" + model + "\" -ngl 99 -c 4096 -np 1 --host 127.0.0.1 --port " + port) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(exe), RedirectStandardError = true, RedirectStandardOutput = true };
-            si.EnvironmentVariables["LLAMA_API_KEY"] = key;
-            var p = new Process { StartInfo = si }; string tail = "";
-            p.ErrorDataReceived += (s, e) => { if (e.Data != null) tail = e.Data; }; p.OutputDataReceived += delegate { };
-            p.Start(); Bind(p); p.BeginErrorReadLine(); p.BeginOutputReadLine(); server = p;
+            last = DateTime.UtcNow; if (Running && ready) return;
+            status("번역기를 켜는 중…"); if (!Running) Launch(); // 앞 번역이 취소돼 켜지는 중이면 그 서버를 이어서 기다린다 (안 기다리면 503)
+            var p = server;
             for (var w = Stopwatch.StartNew(); ; Thread.Sleep(80))
             {
                 if (canceled()) { throw new LingoCanceled(); } // 켜지던 서버는 그대로 둔다 (다음 번역이 이어서 기다림)
                 if (p.HasExited) { server = null; throw new InvalidOperationException("번역기를 켜지 못했어요. " + tail); }
                 if (Healthy()) break;
-                if (w.ElapsedMilliseconds > 60000) { Stop(); throw new InvalidOperationException("번역기가 1분 넘게 켜지지 않아요."); }
+                if (w.ElapsedMilliseconds > 180000) { Stop(); throw new InvalidOperationException("번역기가 3분 넘게 켜지지 않아요."); }
             }
-            last = DateTime.UtcNow;
+            ready = true; last = DateTime.UtcNow;
+        }
+        static void Launch()
+        {
+            ready = false; tail = "";
+            string exe = Exe, model = Model; if (exe == null || model == null) throw new FileNotFoundException("번역 모델 파일이 없어요. (" + Root + ")");
+            var l = new TcpListener(IPAddress.Loopback, 0); l.Start(); port = ((IPEndPoint)l.LocalEndpoint).Port; l.Stop();
+            key = Guid.NewGuid().ToString("N"); // 같은 PC의 다른 프로그램·웹페이지가 쓰지 못하게
+            // -lm dio: 파일을 바로 읽는다. 기본값(mmap)보다 0.6초 빠르고 PC 메모리를 3GB 덜 쓴다 (12/25 잼)
+            var si = new ProcessStartInfo(exe, "-m \"" + model + "\" -ngl 99 -c 4096 -np 1 -lm dio --host 127.0.0.1 --port " + port) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(exe), RedirectStandardError = true, RedirectStandardOutput = true };
+            si.EnvironmentVariables["LLAMA_API_KEY"] = key;
+            var p = new Process { StartInfo = si };
+            p.ErrorDataReceived += (s, e) => { if (e.Data != null) tail = e.Data; }; p.OutputDataReceived += delegate { };
+            p.Start(); Bind(p); p.BeginErrorReadLine(); p.BeginOutputReadLine(); server = p;
             if (idle == null) idle = new Timer(delegate { Tick(); }, null, 15000, 15000);
         }
         static bool Healthy() { try { using (var r = Web("/health", 2000).GetResponse()) return ((HttpWebResponse)r).StatusCode == HttpStatusCode.OK; } catch { return false; } }
