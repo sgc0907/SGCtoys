@@ -652,6 +652,8 @@ namespace SGCtoys
                 .Add(Row("창 캡처", "F1 → 끌지 않고 창을 클릭하면 그 창만 복사", null))
                 .Add(Divider())
                 .Add(Row("취소", "Esc 또는 마우스 오른쪽 버튼", null)));
+            page.Controls.Add(ModuleCard("\uE8F8", "Windows 캡처 막기", "Win+Shift+S, T, R을 눌러도 Windows 캡처 도구가 뜨지 않아요. SnapClip을 끄면 막지 않아요.",
+                () => Settings.Current.CaptureBlockWindows, v => Settings.Current.CaptureBlockWindows = v));
             page.Controls.Add(ModuleCard("\uE8C8", "PasteDrop 사용", "키보드 훅을 쓰지 않고, 탐색기·바탕화면이 앞에 있을 때만 Ctrl+V를 받아요.",
                 () => Settings.Current.PasteImageEnabled, v => Settings.Current.PasteImageEnabled = v));
 
