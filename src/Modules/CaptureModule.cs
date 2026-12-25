@@ -35,7 +35,6 @@ namespace SGCtoys
                 if (!up) ui.BeginInvoke((Action)(() => { if (overlay != null) overlay.Cancel(); }));
                 return true;
             }
-            if (Windows(vk, up, excluded)) return true;
             if (vk != VK_F1) return false;
             if (up) { bool was = f1Down; f1Down = false; return was; }
             if (excluded || Out.Down(VK.LCONTROL) || Out.Down(VK.RCONTROL) || Out.Down(VK.LMENU) || Out.Down(VK.RMENU)
@@ -43,23 +42,6 @@ namespace SGCtoys
                 return false;
             if (!f1Down) ui.BeginInvoke((Action)Start); // 길게 눌러 자동 반복돼도 한 번만
             f1Down = true;
-            return true;
-        }
-
-        // Windows 캡처 도구(Win+Shift+S 캡처, T 텍스트 추출, R 녹화)가 뜨지 않게 삼킨다. 'ㅆ'(Shift+T)을 치다 Win이 같이 눌리면 화면이 덮이던 것
-        int blocked;
-        bool Windows(int vk, bool up, bool excluded)
-        {
-            if (vk != 'S' && vk != 'T' && vk != 'R') return false;
-            if (up) { if (blocked != vk) return false; blocked = 0; return true; }
-            if (blocked == vk) return true; // 길게 눌러 반복되는 동안
-            bool l = Out.Down(VK.LWIN), r = Out.Down(VK.RWIN);
-            if (excluded || !Settings.Current.CaptureBlockWindows || !(l || r) || !(Out.Down(VK.LSHIFT) || Out.Down(VK.RSHIFT))
-                || Out.Down(VK.LCONTROL) || Out.Down(VK.RCONTROL) || Out.Down(VK.LMENU) || Out.Down(VK.RMENU)) return false;
-            blocked = vk;
-            Worker.Enqueue(() => { Out.Key(0xE8, false); Out.Key(0xE8, true); }); // Win을 뗄 때 시작 메뉴가 열리지 않게
-            string why = "windows capture blocked: " + (l ? "LWin " : "") + (r ? "RWin " : "") + (Out.Down(VK.LSHIFT) ? "LShift " : "") + (Out.Down(VK.RSHIFT) ? "RShift " : "") + (char)vk;
-            ui.BeginInvoke((Action)(() => SgcApp.StartLog(why))); // 어느 Win 키 때문인지 남긴다
             return true;
         }
 

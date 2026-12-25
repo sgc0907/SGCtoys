@@ -80,6 +80,8 @@ namespace SGCtoys
         {
             // CapsLock 자체는 항상 삼킴 (AlwaysOff + 레이어 키)
             if (vk == VK.CAPITAL) { capsDown = !up; return true; }
+            // 오른쪽 Win(Super)만 없는 키로. 'ㅆ'(Shift+T)을 치다 같이 눌려 Windows 텍스트 추출(Win+Shift+T)이 뜨던 것. 왼쪽 Win은 그대로
+            if (vk == VK.RWIN && Settings.Current.RightWinOff) return !up || !Out.Down(VK.RWIN); // 누른 채로 켰으면 뗌은 넘겨 눌린 채 남지 않게
 
             if (up)
             {

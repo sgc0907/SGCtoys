@@ -13,11 +13,11 @@ namespace SGCtoys
     {
         // ---- 모듈 켜기/끄기 ----
         [DataMember] public bool KeyLayerEnabled;
+        [DataMember] public bool RightWinOff;          // KeyLayer: 오른쪽 Win(Super) 키 끄기
         [DataMember] public bool VolumeOsdEnabled;
         [DataMember] public bool PasteImageEnabled;
         [DataMember] public bool VpnEnabled;
         [DataMember] public bool CaptureEnabled;
-        [DataMember] public bool CaptureBlockWindows;  // Windows 캡처 도구 단축키(Win+Shift+S·T·R) 막기
         [DataMember] public bool MixerEnabled;
         [DataMember] public bool BrightnessEnabled;
         [DataMember] public bool TaskbarWheelVolume;   // TaskbarTweaks: 작업 표시줄 휠 = 음량
@@ -118,7 +118,7 @@ namespace SGCtoys
             VolumeOsdEnabled = true;
             PasteImageEnabled = true;
             VpnEnabled = true;
-            CaptureEnabled = CaptureBlockWindows = true;
+            CaptureEnabled = true;
             MixerEnabled = true;
             BrightnessEnabled = true;
             TaskbarWheelVolume = true;

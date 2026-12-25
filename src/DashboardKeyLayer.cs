@@ -15,6 +15,9 @@ namespace SGCtoys
             page.Controls.Add(ModuleCard("\uE765", "KeyLayer 사용", "끄면 CapsLock도 원래대로 동작해요. 제외 프로그램이 앞에 있으면 CapsLock 끄기만 유지해요.",
                 () => Settings.Current.KeyLayerEnabled, v => Settings.Current.KeyLayerEnabled = v));
 
+            page.Controls.Add(ModuleCard("\uE765", "오른쪽 Win(Super) 키 끄기", "실수로 눌려 Windows 단축키가 실행되지 않게 해요. 왼쪽 Win은 그대로예요. KeyLayer를 켰을 때만 동작해요.",
+                () => Settings.Current.RightWinOff, v => Settings.Current.RightWinOff = v));
+
             // ---- CapsLock 레이어 ----
             page.Controls.Add(Section("CapsLock 레이어"));
             var layerList = NewList(new object[] { "누르는 키", 190 }, new object[] { "종류", 100 }, new object[] { "동작", 260 });
