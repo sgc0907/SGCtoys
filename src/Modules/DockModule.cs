@@ -55,7 +55,7 @@ namespace SGCtoys
         public static volatile int SongInk; public static volatile bool SongDark; /*독 옆 유리의 바탕이 어두운 쪽인지*/ public static IntPtr SongPane; public static volatile Action SongInked; // 독 옆 유리가 고른 글자색
         // 큰 판이 대신 보이는 동안 작은 판을 비워 둔다
         public void SongVeil(bool on) { var u = ui; if (u != null) try { u.Invoke((Action)(() => bar.SongVeil(on))); } catch (InvalidOperationException) { } }
-        public static volatile IntPtr[] SongWindows = new IntPtr[0];
+        public static volatile IntPtr[] SongWindows = new IntPtr[0]; public static IntPtr VolumeWindow; // 볼륨 창은 독 유리에서 튀어나오므로 독 유리에 비치지 않게 뺀다
         public bool Over(IntPtr root) { var b = bar; return Enabled && b != null && b.Owns(root); }
     }
 
@@ -195,7 +195,7 @@ namespace SGCtoys
         // 독 뒤를 계속 따라가게 한다. 볼 곳은 유리판이 있는 자리뿐
         void Follow1()
         {
-            if (live == null) live = new LiveGlass(this, s, (g, r) => { if (full || ended) return; Use(g, r, Dark, true); status.Use(g, r, Dark, true); if (song != null) song.Use(g, r, Dark, true); }); if (live.Broken) return; var hs = new List<IntPtr> { Handle, status.Handle }; if (song != null) hs.Add(song.Handle); hs.AddRange(DockModule.SongWindows); int y = screen.Bottom - Edge - PlateH, m = S(12);
+            if (live == null) live = new LiveGlass(this, s, (g, r) => { if (full || ended) return; Use(g, r, Dark, true); status.Use(g, r, Dark, true); if (song != null) song.Use(g, r, Dark, true); }); if (live.Broken) return; var hs = new List<IntPtr> { Handle, status.Handle }; if (song != null) hs.Add(song.Handle); hs.AddRange(DockModule.SongWindows); if (DockModule.VolumeWindow != IntPtr.Zero) hs.Add(DockModule.VolumeWindow); int y = screen.Bottom - Edge - PlateH, m = S(12);
             var look = new List<Rectangle> { new Rectangle(status.PlateLeft - m, y - m, screen.Right - status.PlateLeft + m, PlateH + m * 2) }; if (X.Length > 0) look.Add(Rectangle.FromLTRB((int)X[0] - S(4) - m, y - m, (int)(X[X.Length - 1] + W[W.Length - 1]) + S(4) + m, screen.Bottom)); if (song != null && song.Visible) look.Add(new Rectangle(song.At1.X - m, y - m, song.At1.Width + m * 2, PlateH + m * 2)); live.Set(StripNow, look.ToArray(), hs.ToArray());
         }
 
@@ -204,7 +204,7 @@ namespace SGCtoys
         bool owed; bool Busy() { if (amp.T > 0 || !amp.Still || held != null || !press.Still || (song != null && song.Moving)) return true; foreach (var a in apps) if (a.HopLeft > 0 || !a.Size.Still || !a.Slide.Still) return true; var r = SgcApp.Instance == null ? null : SgcApp.Instance.Record; return r != null && r.Recording; }
         void Snap()
         {
-            if (full || ended) return; bool fine = live != null && live.Works && !live.Broken && Back != null; if (fine) { if (Ui.Clear) Follow1(); else { live.Pause(); fine = false; } } if (!fine && glass.Has && Busy()) { owed = true; return; } owed = false; var strip = StripNow; if (!fine) { var hs = new List<IntPtr> { Handle, status.Handle }; if (song != null) hs.Add(song.Handle); hs.AddRange(DockModule.SongWindows); try { if (Visible) { foreach (var h in hs) SetWindowDisplayAffinity(h, 0x11); Wev.DwmFlush(); } glass.Take(strip, s); } catch (Exception) { } finally { foreach (var h in hs) SetWindowDisplayAffinity(h, 0); } if (Ui.Clear) Follow1(); }
+            if (full || ended) return; bool fine = live != null && live.Works && !live.Broken && Back != null; if (fine) { if (Ui.Clear) Follow1(); else { live.Pause(); fine = false; } } if (!fine && glass.Has && Busy()) { owed = true; return; } owed = false; var strip = StripNow; if (!fine) { var hs = new List<IntPtr> { Handle, status.Handle }; if (song != null) hs.Add(song.Handle); hs.AddRange(DockModule.SongWindows); if (DockModule.VolumeWindow != IntPtr.Zero) hs.Add(DockModule.VolumeWindow); try { if (Visible) { foreach (var h in hs) SetWindowDisplayAffinity(h, 0x11); Wev.DwmFlush(); } glass.Take(strip, s); } catch (Exception) { } finally { foreach (var h in hs) SetWindowDisplayAffinity(h, 0); } if (Ui.Clear) Follow1(); }
             bool dark = true; try { using (var q = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize")) if (q != null) dark = Convert.ToInt32(q.GetValue("SystemUsesLightTheme", 0)) == 0; } catch (Exception) { } var home = StartApp; if (dark != Dark && home != null) { Bitmap b; if (small.TryGetValue(home, out b)) { b.Dispose(); small.Remove(home); } home.Icon.Dispose(); home.Icon = Pad(dark); } if (fine) { if (dark == Dark) return; Use(Back, Strip, dark); status.Use(Back, Strip, dark); if (song != null) song.Use(Back, Strip, dark); return; } Use(glass, strip, dark); status.Use(glass, strip, dark); if (song != null) song.Use(glass, strip, dark);
         }
         void Event(IntPtr hook, uint e, IntPtr w, int obj, int child, uint thread, uint time) { if (ended || obj != 0) return; if (e == 0x8002) { if (w == tray.Real) NativeBar.Again(w); } else { if (live != null) live.Hurry(e == 0x000A); if (e == 0x000A) return; fresh.Stop(); fresh.Start(); BeginInvoke((Action)Snap); } }

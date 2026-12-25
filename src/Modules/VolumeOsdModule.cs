@@ -287,22 +287,35 @@ namespace SGCtoys
     }
 
     // ---------------- 표시창 ----------------
-    // 독과 같은 유리판. 떠 있는 동안 뒤 화면을 계속 따라간다. 볼륨 휠처럼 자주 뜨니 움직임 없이 바로 나온다
+    // 독과 같은 유리판. 떠 있는 동안 뒤 화면을 계속 따라간다. 가장자리 유리에서 늘어나며 튀어나왔다가 흐려진다.
+    // 이미 떠 있으면 다시 튀지 않고 숫자만 바뀐다
     class OsdForm : DockPane
     {
-        const int W = 194, H = 48, Margin_ = 14, Side = 28, Low = 40; // 96DPI 기준, Windows 11 기본 표시와 같은 크기. Side와 Low는 그림자 자리
+        const int W = 194, H = 48, Margin_ = 14, Side = 28, Lead = 40, Way = 56; // 96DPI 기준, Windows 11 기본 표시와 같은 크기. Side는 그림자 자리, Way는 튀어나오는 거리
 
         int volume; bool muted, following;
-        readonly Timer hold = new Timer(), fade = new Timer { Interval = 15 };
+        readonly Timer hold = new Timer(); readonly Spring y = new Spring(), z = new Spring(), gone = new Spring(); readonly Motion move; bool top; // y는 앞쪽 끝, z는 늦게 따라오는 뒤쪽 끝. 1이면 가장자리 안, 0이면 제자리. gone 1이면 다 흐려짐
         readonly Glass shot = new Glass(); LiveGlass live;
 
         public OsdForm()
         {
             Text = "VolumeFlyout";
-            hold.Tick += delegate { hold.Stop(); if (Motion.Calm) Gone(); else fade.Start(); };
-            fade.Tick += delegate { if (Whole <= 26) Gone(); else { Whole -= 26; Paint1(); } };
+            y.Set(1); z.Set(1); move = new Motion(this, Step1); hold.Tick += delegate { hold.Stop(); gone.T = 1; move.Go(); };
         }
-        void Gone() { fade.Stop(); following = false; if (live != null) live.Pause(); Hide(); Whole = 255; }
+        protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); DockModule.VolumeWindow = Handle; }
+        bool Step1(float dt)
+        {
+            y.Bounce(dt, .30f, .50f, .004f); z.Bounce(dt, .64f, .52f, .004f); if (gone.T == 1) gone.Step(dt, .34f, .01f); else gone.Step(dt, .12f, .01f);
+            if (gone.T == 1 && gone.X >= .985f) { gone.Set(0); y.Set(1); z.Set(1); following = false; if (live != null) live.Pause(); Hide(); return false; }
+            Paint1(); return !y.Still || !z.Still || !gone.Still;
+        }
+        // 앞쪽 끝이 먼저 튀어 나가고 뒤쪽 끝은 유리에 붙어 있다가 따라와서 쭉 늘어난다. 늘어난 만큼 옆은 홀쭉해지고, 되돌아오며 납작하게 퍼진다
+        RectangleF Now1()
+        {
+            float near = z.X * S(Way), far = y.X * S(Way + H * .55f), h = Math.Max(S(H) * .4f, S(H) + near - far), w = S(W) * (1 - .30f * Math.Max(0, Math.Min(1, y.X))) * Math.Max(.62f, Math.Min(1.08f, (float)Math.Pow(S(H) / h, .55))); if (y.X > .5f) w = Math.Min(w, S(W) * .72f);
+            return new RectangleF(S(Side) + (S(W) - w) / 2, top ? PadTop + S(H) - far - h : PadTop + far, w, h);
+        }
+        int PadTop { get { return S(top ? Side + Way : Lead); } }
 
         protected override CreateParams CreateParams { get { var cp = base.CreateParams; cp.ExStyle |= 0x20; return cp; } } // 클릭은 아래 창으로 지나간다
 
@@ -323,9 +336,9 @@ namespace SGCtoys
             string pos = Settings.Current.OsdPosition;
             int x = pos.EndsWith("Left") ? wa.Left + m : wa.Right - w - m;
             int y = pos.StartsWith("Top") ? wa.Top + m : wa.Bottom - h - m;
-            var at = new Rectangle(x - S(Side), y - S(Side), w + 2 * S(Side), h + S(Side + Low));
+            top = pos.StartsWith("Top"); var at = new Rectangle(x - S(Side), y - PadTop, w + 2 * S(Side), h + S(Lead + Side + Way));
 
-            fade.Stop(); hold.Stop(); hold.Interval = Settings.Current.OsdShowMs; Whole = 255;
+            hold.Stop(); hold.Interval = Settings.Current.OsdShowMs; if (!Visible) { this.y.Set(1); z.Set(1); gone.Set(0); } this.y.T = z.T = 0; gone.T = 0;
             bool fresh = !Visible || Bounds != at; Fit(at);
             if (fresh)
             {
@@ -339,24 +352,24 @@ namespace SGCtoys
                 if (live == null) live = new LiveGlass(this, s, (g, r) => { if (!Visible || r != Bounds) return; Judge(g, false); Use(g, r, Dark, true); });
                 if (!live.Broken) { live.Set(at, new[] { new Rectangle(x, y, w, h) }, new[] { Handle }); following = true; }
             }
-            hold.Start();
+            move.Go(); hold.Start();
         }
         // 유리를 맑게 해 두었으면 뒤 화면 밝기에, 아니면 테마에 맞춘다. 경계에서는 지금 색을 지켜 깜빡이지 않게
         void Judge(Glass g, bool first)
         {
-            bool dark = first ? OsdTheme.Current().Text.R > 128 : Dark; if (GlassLook.Bare) { float l = g.Light(new RectangleF(S(Side), S(Side), S(W), S(H))); dark = l < (first ? 135 : Dark ? 155 : 115); } Dark = dark;
+            bool dark = first ? OsdTheme.Current().Text.R > 128 : Dark; if (GlassLook.Bare) { float l = g.Light(new RectangleF(S(Side), PadTop, S(W), S(H))); dark = l < (first ? 135 : Dark ? 155 : 115); } Dark = dark;
         }
 
         protected override Rectangle Floor() { return Rectangle.Empty; }
-        protected override void Plates(List<GlassPane> l) { var p = Plate(new RectangleF(S(Side), S(Side), S(W), S(H))); p.Rad = Math.Min(p.Rad, S(H) / 2f); p.Free = false; p.Fixed = true; p.Band = 8 * s; p.Bend = 6 * s; if (p.Keep > 0) p.Keep = .24f; l.Add(p); } // 잠깐 보고 마는 창이라 GlassLook에서 유리를 맑게 해도 서리 유리로 둔다. 뒤 글자가 비치면 숫자가 안 읽힌다
+        protected override void Plates(List<GlassPane> l) { Whole = (byte)(255 * Math.Max(0, Math.Min(1, (1 - gone.X) * Math.Min(1, (1.04f - y.X) * 6)))); var r = Now1(); var p = Plate(r); p.Rad = Math.Min(p.Rad, Math.Min(r.Height, r.Width) / 2f); p.Free = false; p.Fixed = true; p.Band = 8 * s; p.Bend = 6 * s; if (p.Keep > 0) p.Keep = .24f; l.Add(p); } // 잠깐 보고 마는 창이라 GlassLook에서 유리를 맑게 해도 서리 유리로 둔다. 뒤 글자가 비치면 숫자가 안 읽힌다
 
         // Windows 11 기본 볼륨 표시(194×48)를 실측해서 맞춘 배치
         protected override void Draw(Graphics g)
         {
-            g.TranslateTransform(S(Side), S(Side)); float cy = S(H) / 2f; Color fg = Ink;
+            var r = Now1(); float zoom = Math.Min(r.Width / S(W), r.Height / S(H)); g.TranslateTransform(r.X + (r.Width - S(W) * zoom) / 2, r.Y + (r.Height - S(H) * zoom) / 2); g.ScaleTransform(zoom, zoom); float cy = S(H) / 2f, k = 1 - Math.Max(0, Math.Min(1, gone.X)); Color fg = Color.FromArgb((int)(255 * k), Ink); // 흐려질 때 글자가 유리보다 먼저 스민다
             if (note != null)
             {
-                var ic = new RectangleF(12 * s, cy - 12 * s, 26 * s, 24 * s); Color c = noteOn ? fg : Color.FromArgb(130, fg);
+                var ic = new RectangleF(12 * s, cy - 12 * s, 26 * s, 24 * s); Color c = noteOn ? fg : Color.FromArgb((int)(130 * k), fg);
                 if (noteGlyph) SongUi.Glyph(g, noteIcon, ic, 16 * s, c); else SongUi.Text(g, noteIcon, ic, 14 * s, FontStyle.Regular, c, StringAlignment.Center);
                 SongUi.Text(g, note, new RectangleF(47 * s, cy - 12 * s, 140 * s, 24 * s), 14 * s, FontStyle.Regular, fg, StringAlignment.Near); return;
             }
@@ -367,14 +380,14 @@ namespace SGCtoys
 
             // 막대: 길이 106, 두께 4. 유리 위라 강조색 대신 글자색을 쓴다
             var track = new RectangleF(43 * s, cy - 2 * s, 106 * s, 4 * s);
-            using (var b = new SolidBrush(Color.FromArgb(64, fg))) Ui.FillPill(g, b, track);
+            using (var b = new SolidBrush(Color.FromArgb((int)(64 * k), fg))) Ui.FillPill(g, b, track);
             float fill = muted ? 0 : track.Width * volume / 100f;
             if (fill > 0) using (var b = new SolidBrush(fg)) Ui.FillPill(g, b, new RectangleF(track.X, track.Y, Math.Max(fill, track.Height), track.Height));
 
             // 숫자: 오른쪽 끝에서 14px 안쪽에 오른쪽 정렬
             SongUi.Text(g, volume.ToString(), new RectangleF(146 * s, cy - 12 * s, 34 * s, 24 * s), 14 * s, FontStyle.Bold, fg, StringAlignment.Far);
         }
-        protected override void Dispose(bool d) { if (d) { hold.Dispose(); fade.Dispose(); if (live != null) live.End(); } base.Dispose(d); }
+        protected override void Dispose(bool d) { if (d) { hold.Dispose(); if (live != null) live.End(); } base.Dispose(d); }
     }
 
     // 시스템 라이트/다크 테마와 강조색 팔레트 (Windows 기본 볼륨 표시와 같은 색)
