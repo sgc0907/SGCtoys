@@ -348,7 +348,7 @@ namespace SGCtoys
         }
 
         protected override Rectangle Floor() { return Rectangle.Empty; }
-        protected override void Plates(List<GlassPane> l) { var p = Plate(new RectangleF(S(Side), S(Side), S(W), S(H))); p.Rad = Math.Min(p.Rad, S(H) / 2f); l.Add(p); }
+        protected override void Plates(List<GlassPane> l) { var p = Plate(new RectangleF(S(Side), S(Side), S(W), S(H))); p.Rad = Math.Min(p.Rad, S(H) / 2f); p.Free = false; p.Fixed = true; p.Band = 8 * s; p.Bend = 6 * s; if (p.Keep > 0) p.Keep = .24f; l.Add(p); } // 잠깐 보고 마는 창이라 GlassLook에서 유리를 맑게 해도 서리 유리로 둔다. 뒤 글자가 비치면 숫자가 안 읽힌다
 
         // Windows 11 기본 볼륨 표시(194×48)를 실측해서 맞춘 배치
         protected override void Draw(Graphics g)
@@ -372,7 +372,7 @@ namespace SGCtoys
             if (fill > 0) using (var b = new SolidBrush(fg)) Ui.FillPill(g, b, new RectangleF(track.X, track.Y, Math.Max(fill, track.Height), track.Height));
 
             // 숫자: 오른쪽 끝에서 14px 안쪽에 오른쪽 정렬
-            SongUi.Text(g, volume.ToString(), new RectangleF(146 * s, cy - 12 * s, 34 * s, 24 * s), 14 * s, FontStyle.Regular, fg, StringAlignment.Far);
+            SongUi.Text(g, volume.ToString(), new RectangleF(146 * s, cy - 12 * s, 34 * s, 24 * s), 14 * s, FontStyle.Bold, fg, StringAlignment.Far);
         }
         protected override void Dispose(bool d) { if (d) { hold.Dispose(); fade.Dispose(); if (live != null) live.End(); } base.Dispose(d); }
     }
