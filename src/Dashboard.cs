@@ -59,7 +59,7 @@ namespace SGCtoys
             pages["view"] = BuildView;
             pages["play"] = BuildPlay;
             pages["sync"] = BuildSync;
-            pages["dock"] = BuildDock; pages["clock"] = BuildClock; pages["glass"] = BuildGlass; pages["size"] = BuildSize;
+            pages["dock"] = BuildDock; pages["clock"] = BuildClock; pages["glass"] = BuildGlass; pages["size"] = BuildSize; pages["pick"] = BuildPick;
 
             // 비슷한 일을 하는 도구는 한 메뉴에 모으고 탭으로 오간다. Dock=Top은 나중에 추가한 것이 위로 가므로 역순으로 추가
             AddNav("light", "\uE781", "조명", new Tool("lighting", "Lighting", () => Settings.Current.LightingWithMonitorOff));
@@ -70,7 +70,7 @@ namespace SGCtoys
             AddNav("media", "\uE91B", "사진과 동영상", new Tool("view", "ViewDeck", () => Settings.Current.ViewEnabled), new Tool("play", "PlayDeck", () => Settings.Current.PlayEnabled));
             AddNav("shots", "\uE722", "캡처와 녹화", new Tool("paste", "SnapClip · PasteDrop", () => Settings.Current.PasteImageEnabled || Settings.Current.CaptureEnabled), new Tool("record", "RecDeck", () => Settings.Current.RecordEnabled));
             AddNav("keys", "\uE765", "키보드", new Tool("keylayer", "KeyLayer", () => Settings.Current.KeyLayerEnabled));
-            AddNav("search", "\uE721", "찾기와 번역", new Tool("find", "FindDeck", () => Settings.Current.FindEnabled), new Tool("lingo", "LingoDeck", () => Settings.Current.LingoEnabled));
+            AddNav("search", "\uE721", "찾기와 번역", new Tool("find", "FindDeck", () => Settings.Current.FindEnabled), new Tool("lingo", "LingoDeck", () => Settings.Current.LingoEnabled), new Tool("pick", "TitlePick", null));
             AddNav("home", "\uE713", "일반", new Tool("general", "일반", null));
             nav.Controls.Add(brand);
 
@@ -96,7 +96,7 @@ namespace SGCtoys
         static readonly Dictionary<string, string> last = new Dictionary<string, string>(); // 메뉴마다 마지막에 본 탭
         void AddNav(string key, string glyph, string text, params Tool[] tools)
         {
-            Func<bool> on = () => Array.Exists(tools, t => t.On()); if (Array.Exists(tools, t => t.On == null)) on = null;
+            Func<bool> on = () => Array.Exists(tools, t => t.On != null && t.On()); if (tools[0].On == null) on = null;
             var item = new NavItem(key, glyph, text, on, tools) { Dock = DockStyle.Top };
             item.Click += delegate { string k; ShowPage(last.TryGetValue(key, out k) ? k : tools[0].Key); };
             navItems.Add(item);
@@ -363,6 +363,7 @@ namespace SGCtoys
             page.Controls.Add(Group(
                 ModuleRow("\uE721", "FindDeck", "Alt+Space로 파일, 프로그램, 계산을 한 번에 찾기", () => Settings.Current.FindEnabled, v => Settings.Current.FindEnabled = v),
                 ModuleRow("\uE8C1", "LingoDeck", "글을 고르고 Ctrl+C를 두 번 누르면 PC 안에서 번역", () => Settings.Current.LingoEnabled, v => Settings.Current.LingoEnabled = v)));
+            page.Controls.Add(new Card().Add(Row("TitlePick", "유튜브 제목을 드래그해서 고르기. Chrome에 확장을 한 번 넣어야 해요.", PickLink())));
             page.Controls.Add(Section("키보드"));
             page.Controls.Add(Group(
                 ModuleRow("\uE765", "KeyLayer", "CapsLock 레이어, Ctrl+Q로 창 닫기, Alt+키로 앱 전환", () => Settings.Current.KeyLayerEnabled, v => Settings.Current.KeyLayerEnabled = v),

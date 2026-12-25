@@ -50,9 +50,9 @@
 
 화면을 새로 만들 때 지킬 디자인 기준은 [docs/design.md](docs/design.md)에 있어요.
 
-## 유튜브 제목 드래그 (Chrome 확장)
+## TitlePick: 유튜브 제목 드래그 (Chrome 확장)
 
-유튜브 제목을 드래그하면 글자만 선택되고 클릭하면 그대로 영상이 열려요. `chrome://extensions`에서 개발자 모드를 켜고 "압축해제된 확장 프로그램을 로드합니다"로 `chrome/youtube-title` 폴더를 고르면 돼요.
+유튜브 제목을 드래그하면 글자만 선택되고 클릭하면 그대로 영상이 열려요. 대시보드의 "찾기와 번역 > TitlePick"에 넣는 순서와 복사 버튼이 있어요. 직접 하려면 `chrome://extensions`에서 개발자 모드를 켜고 "압축해제된 확장 프로그램을 로드합니다"로 `chrome/youtube-title` 폴더를 고르면 돼요.
 
 ## 직접 빌드하기
 

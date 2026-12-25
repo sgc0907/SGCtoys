@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "SGCtoys - YouTube 제목 드래그",
+  "name": "TitlePick (SGCtoys)",
   "version": "1.0",
   "description": "유튜브 제목을 드래그하면 글자만 선택되고, 클릭하면 그대로 영상이 열립니다.",
   "content_scripts": [
