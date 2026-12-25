@@ -66,23 +66,23 @@ namespace SGCtoys
         public void UpdateIcon(bool force)
         {
             if (tray == null) return;
-            string glyph = "\uE995";
+            int waves = 3; // 켜진 물결 수. 나머지는 흐리게 보인다
             try
             {
                 var ep = Audio.Endpoint();
                 float v; bool m;
                 try { ep.GetMasterVolumeLevelScalar(out v); ep.GetMute(out m); } finally { Audio.Release(ep); }
                 int vol = (int)Math.Round(v * 100);
-                glyph = m ? "\uE74F" : vol == 0 ? "\uE992" : vol < 34 ? "\uE993" : vol < 67 ? "\uE994" : "\uE995";
+                waves = Symbols.Waves(vol, m);
                 tray.Text = "AppMixer - 음량 " + (m ? "음소거" : vol + "%");
             }
             catch { }
             bool light = Ui.TaskbarIsLight();
-            string key = glyph + light + Ui.TrayIconSize;
+            string key = waves + "|" + light + Ui.TrayIconSize;
             if (!force && key == iconKey) return;
             iconKey = key;
             var old = tray.Icon;
-            tray.Icon = Ui.MakeGlyphIcon(glyph, Ui.TrayIconSize, light ? Color.FromArgb(0x1A, 0x1A, 0x1A) : Color.White);
+            tray.Icon = Symbols.Tray("sound", Ui.TrayIconSize, light ? Color.FromArgb(0x1A, 0x1A, 0x1A) : Color.White, waves);
             if (old != null) old.Dispose();
         }
     }
@@ -318,8 +318,8 @@ namespace SGCtoys
                 else
                 {
                     int v100 = (int)Math.Round(vol * 100);
-                    string glyph = muted ? "\uE74F" : r.App != null && r.App.IsSystem ? "\uE7F4" : v100 == 0 ? "\uE992" : v100 < 34 ? "\uE993" : v100 < 67 ? "\uE994" : "\uE995";
-                    TextRenderer.DrawText(g, glyph, iconFont, Rect(ir), theme.Text, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+                    if (muted || r.App == null || !r.App.IsSystem) Symbols.Center(g, "sound", Rect(ir), Math.Min(ir.Width, ir.Height), theme.Text, Symbols.Waves(v100, muted));
+                    else TextRenderer.DrawText(g, "\uE7F4", iconFont, Rect(ir), theme.Text, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
                 }
 
                 // 막대 + 소리 크기 + 손잡이

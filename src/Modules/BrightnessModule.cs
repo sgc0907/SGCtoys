@@ -283,7 +283,7 @@ namespace SGCtoys
             if (tray == null) return;
             bool light = Ui.TaskbarIsLight();
             var old = tray.Icon;
-            tray.Icon = Ui.MakeGlyphIcon("\uE706", Ui.TrayIconSize, light ? Color.FromArgb(0x1A, 0x1A, 0x1A) : Color.White);
+            tray.Icon = Symbols.Tray("sun", Ui.TrayIconSize, light ? Color.FromArgb(0x1A, 0x1A, 0x1A) : Color.White);
             lastLight = light;
             if (old != null) old.Dispose();
         }

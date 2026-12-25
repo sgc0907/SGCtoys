@@ -127,7 +127,7 @@ namespace SGCtoys
             }
             bool light = Ui.TaskbarIsLight();
             var old = tray.Icon;
-            tray.Icon = Ui.MakeGlyphIcon("\uE72E", Ui.TrayIconSize,
+            tray.Icon = Symbols.Tray("lock", Ui.TrayIconSize,
                 light ? System.Drawing.Color.FromArgb(0x1A, 0x1A, 0x1A) : System.Drawing.Color.White);
             if (old != null) old.Dispose();
             tray.Text = "OTP 복사: " + (fav.Label.Length > 50 ? fav.Label.Substring(0, 50) : fav.Label);

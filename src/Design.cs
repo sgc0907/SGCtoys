@@ -177,10 +177,10 @@ namespace SGCtoys
         public static void Fade(Bitmap b, Point at, PointF pin, float drop) { Kill(); if (Motion.Calm) { b.Dispose(); return; } var g = last = new Ghost(b, at, pin, drop); var h = g.Handle; g.Draw(); g.Show(); g.x.T = 0; g.move.Go(); }
 
         // 떠 있는 창: Show 바로 앞에서 부른다. from만큼 떨어진 곳에서 떠오르며 나타나고, 닫으면 그쪽으로 사라진다
-        public static void Rise(Form f, float from)
+        public static void Rise(Form f, float from, bool still = false) // still: 옆 앱으로 갈아탈 때처럼 바로 나타난다
         {
             Kill(); f.FormClosing += delegate { if (!f.Visible || f.Opacity < .2 || f.Width < 1) return; var b = new Bitmap(f.Width, f.Height, PixelFormat.Format32bppPArgb); using (var t = new Bitmap(f.Width, f.Height)) { f.DrawToBitmap(t, new Rectangle(Point.Empty, f.Size)); using (var g = Graphics.FromImage(b)) using (var p = Ui.RoundRect(new RectangleF(0, 0, f.Width, f.Height), 8 * f.Width / 360f > 12 ? 12 : 8)) using (var br = new TextureBrush(t)) { g.SmoothingMode = SmoothingMode.AntiAlias; g.FillPath(br, p); } } Fade(b, f.Location, PointF.Empty, from * .6f); };
-            if (Motion.Calm) return; f.Opacity = 0; EventHandler go = null; go = delegate { if (!f.Visible) return; f.VisibleChanged -= go; Come(f, from); }; f.VisibleChanged += go;
+            if (still || Motion.Calm) return; f.Opacity = 0; EventHandler go = null; go = delegate { if (!f.Visible) return; f.VisibleChanged -= go; Come(f, from); }; f.VisibleChanged += go;
         }
         internal static void Come(Form f, float from)
         {

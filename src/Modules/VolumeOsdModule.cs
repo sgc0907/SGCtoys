@@ -218,7 +218,7 @@ namespace SGCtoys
             int vol = (int)Math.Round(level * 100);
             if (vol == lastVol && mute == lastMute) return 0; // 채널 밸런스 등 표시와 무관한 변경
             lastVol = vol; lastMute = mute;
-            onChange(vol, mute);
+            onChange(vol, mute); var app = SgcApp.Instance; if (app != null) app.RunOnUi(() => app.Mixer.UpdateIcon(false)); // 트레이 스피커 물결도 바로
             return 0;
         }
 
@@ -374,8 +374,7 @@ namespace SGCtoys
             }
 
             // 스피커 아이콘: 음량에 따라 물결 수가 바뀜
-            string glyph = muted ? "\uE74F" : volume == 0 ? "\uE992" : volume < 34 ? "\uE993" : volume < 67 ? "\uE994" : "\uE995";
-            SongUi.Glyph(g, glyph, new RectangleF(9 * s, cy - 12 * s, 26 * s, 24 * s), 16 * s, fg);
+            Symbols.Center(g, "sound", new RectangleF(9 * s, cy - 12 * s, 26 * s, 24 * s), 20 * s, fg, Symbols.Waves(volume, muted));
 
             // 막대: 길이 106, 두께 4. 유리 위라 강조색 대신 글자색을 쓴다
             var track = new RectangleF(43 * s, cy - 2 * s, 106 * s, 4 * s);
