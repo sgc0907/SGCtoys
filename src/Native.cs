@@ -233,14 +233,20 @@ namespace SGCtoys
 
         public static void Text(string s) { foreach (char c in s) Char(c); }
 
+        // 그사이 손을 뗐으면 되돌리지 않는다. 되돌리면 Shift가 눌린 채로 남는다
+        static void Back(int vk, bool was)
+        {
+            if (!was || !KeyboardHook.Held(vk)) return;
+            Key(vk, false); if (!KeyboardHook.Held(vk)) Key(vk, true);
+        }
+
         public static void WithoutShift(Action a)
         {
             bool l = Down(VK.LSHIFT), r = Down(VK.RSHIFT);
             if (l) Key(VK.LSHIFT, true);
             if (r) Key(VK.RSHIFT, true);
             a();
-            if (l) Key(VK.LSHIFT, false);
-            if (r) Key(VK.RSHIFT, false);
+            Back(VK.LSHIFT, l); Back(VK.RSHIFT, r);
         }
     }
 

@@ -178,6 +178,9 @@ namespace SGCtoys
 
         static readonly uint[] downAt = new uint[256]; static readonly uint repeatGap = (uint)((System.Windows.Forms.SystemInformation.KeyboardDelay + 1) * 250 + 150); static uint lastTime, lastVk, lastFlags; static int lastMsg; static bool lastSwallowed;
 
+        // 손가락이 실제로 누르고 있는지 (우리가 만든 키는 빼고)
+        public static bool Held(int vk) { return downAt[vk] != 0; }
+
         static bool Decide(Native.KBDLLHOOKSTRUCT k, int msg)
         {
             bool up = msg == 0x0101 || msg == 0x0105; // WM_KEYUP, WM_SYSKEYUP

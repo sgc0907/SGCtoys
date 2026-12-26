@@ -27,7 +27,7 @@ namespace SGCtoys
         public void Pause() { job = null; } public void End() { ended = true; Poke(); }
         public void Hurry(bool on) { held = on; Interlocked.Exchange(ref moved, Environment.TickCount); if (on) Poke(); } // 창을 끌기 시작했다 / 놓았다
 
-        IntPtr host, mag; Callback back; int[] now, old; int nw, nh, misses, due; bool fresh, first = true; Rectangle size, was; float blur = -1; long seenVis; int filled, unset, made; IntPtr[] hidden = new IntPtr[0]; readonly Glass a = new Glass(), b = new Glass(); readonly Stopwatch sw = new Stopwatch();
+        IntPtr host, mag; Callback back; int[] now, old; int nw, nh, misses, due; bool fresh, first = true; Rectangle size, was; float blur = -1; long seenVis; int filled, unset, made, faults; IntPtr[] hidden = new IntPtr[0]; readonly Glass a = new Glass(), b = new Glass(); readonly Stopwatch sw = new Stopwatch();
         static void Loop()
         {
             bool ok = false; try { ok = MagInitialize(); } catch (Exception e) { SgcApp.StartLog("live glass: " + e.Message); }
@@ -54,7 +54,8 @@ namespace SGCtoys
             // 빼 둘 창 목록은 그 창이 화면에 보인 뒤에 넣어야 듣는다. 보이기 전에 넣으면 성공했다면서 무시하므로, 보이는 창이 달라지면 다시 넣는다
             long vis = 0; for (int i = 0; i < j.Hide.Length; i++) if (IsWindowVisible(j.Hide[i])) vis |= 1L << (i & 63); 
             // 모니터가 꺼졌다 켜질 때 등록이 실패하거나 풀리면 유리가 자기 그림을 읽어 계속 번진다. 그래서 1초마다 다시 넣고, 실패하면 이번 장면은 버린다
-            int t0 = Environment.TickCount; if (!Same(hidden, j.Hide) || vis != seenVis || unchecked(t0 - filled) >= 1000) { if (!MagSetWindowFilterList(mag, 0, j.Hide.Length, j.Hide)) { hidden = new IntPtr[0]; if (++unset == 5) SgcApp.StartLog("live glass: filter refused for " + ui.GetType().Name); return 200; } unset = 0; hidden = j.Hide; seenVis = vis; filled = t0; } fresh = false; bool ok = MagSetWindowSource(mag, new RECT5 { L = j.Strip.Left, T = j.Strip.Top, R = j.Strip.Right, B = j.Strip.Bottom }) && fresh && nw == j.Strip.Width && nh == j.Strip.Height; Seen++;
+            int t0 = Environment.TickCount; if (!Same(hidden, j.Hide) || vis != seenVis || unchecked(t0 - filled) >= 1000) { if (!MagSetWindowFilterList(mag, 0, j.Hide.Length, j.Hide)) { hidden = new IntPtr[0]; if (++unset == 5) SgcApp.StartLog("live glass: filter refused for " + ui.GetType().Name); return 200; } unset = 0; hidden = j.Hide; seenVis = vis; filled = t0; } fresh = false; bool died; bool ok = Read(mag, new RECT5 { L = j.Strip.Left, T = j.Strip.Top, R = j.Strip.Right, B = j.Strip.Bottom }, out died) && fresh && nw == j.Strip.Width && nh == j.Strip.Height; Seen++;
+            if (died) { SgcApp.StartLog("live glass: magnifier fault " + ++faults + " for " + ui.GetType().Name); DestroyWindow(host); host = IntPtr.Zero; size = was = Rectangle.Empty; hidden = new IntPtr[0]; if (faults >= 3) Broken = true; return 1000; }
             if (!ok) { if (++misses > 20 && !Works) Broken = true; return 200; } misses = 0; Works = true; // 잠금 화면에서는 잠깐 읽히지 않는다
             if (was != j.Strip || blur != j.Blur || Changed(j))
             {
@@ -64,6 +65,12 @@ namespace SGCtoys
                 }
             }
             int now1 = Environment.TickCount; return Math.Max(0, (held || unchecked(now1 - (int)moved) < 400 ? 16 : unchecked(now1 - (int)hot) < 400 ? 50 : 125) - (int)sw.ElapsedMilliseconds);
+        }
+        // 모니터가 꺼지고 켜지는 순간 Windows 돋보기 안에서 메모리 오류가 나 SGCtoys가 통째로 꺼진 적이 있다(12-26 21:37). 유리 하나 때문에 키보드 훅까지 죽지 않게 여기서 받아 돋보기만 새로 만든다
+        [System.Runtime.ExceptionServices.HandleProcessCorruptedStateExceptions, System.Security.SecurityCritical]
+        static bool Read(IntPtr m, RECT5 r, out bool died)
+        {
+            died = false; try { return MagSetWindowSource(m, r); } catch (AccessViolationException) { died = true; return false; }
         }
         static bool Same(IntPtr[] a, IntPtr[] b) { if (a.Length != b.Length) return false; for (int i = 0; i < a.Length; i++) if (a[i] != b[i]) return false; return true; }
         bool Changed(Job j)
