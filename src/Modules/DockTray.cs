@@ -39,7 +39,7 @@ namespace SGCtoys
         public DockTray() { proc = Proc; }
         public void Start()
         {
-            Real = FindReal(IntPtr.Zero); var c = new WC { proc = proc, name = Cls }; RegisterClassW(ref c); me = CreateWindowExW(0x08000088, Cls, "", 0x82000000, 0, 0, 0, 0, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero); if (me == IntPtr.Zero) return; ChangeWindowMessageFilterEx(me, 0x4A, 1, IntPtr.Zero); Front();
+            Real = FindReal(IntPtr.Zero); var c = new WC { proc = proc, name = Cls }; RegisterClassW(ref c); me = CreateWindowExW(0x08000088, Cls, "", 0x82000000, 0, 0, 0, 0, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero); if (me == IntPtr.Zero) return; ChangeWindowMessageFilterEx(me, 0x4A, 1, IntPtr.Zero); Band(); Front();
         }
         public void Call() // 자리를 다 잡은 뒤에 부른다. 가짜 창이 맨 앞에 있어야 아이콘이 이쪽으로 온다
         {
@@ -49,8 +49,13 @@ namespace SGCtoys
         public void Front() { if (me != IntPtr.Zero) Wev.SetWindowPos(me, new IntPtr(-1), 0, 0, 0, 0, 0x13); }
         // 자리 예약은 진짜 작업 표시줄이 직접 받아야 한다. 가짜 창을 거치면 함께 보낸 메모리를 탐색기가 열지 못한다
         public void Straight(Action a) { Wev.SetWindowPos(me, new IntPtr(-2), 0, 0, 0, 0, 0x13); Wev.SetWindowPos(me, new IntPtr(1), 0, 0, 0, 0, 0x13); try { a(); } finally { Front(); } }
-        public void Refind() { Real = FindReal(me); } // 탐색기가 다시 켜졌을 때
-        public void Dispose() { if (me != IntPtr.Zero) { DestroyWindow(me); me = IntPtr.Zero; UnregisterClassW(Cls, IntPtr.Zero); } foreach (var i in Icons) if (i.Image != null) i.Image.Dispose(); Icons.Clear(); }
+        public void Refind() { Real = FindReal(me); Band(); } // 탐색기가 다시 켜졌을 때
+        // 앱이 작업 표시줄 단추를 다루려면(ITaskbarList) 맨 앞의 Shell_TrayWnd에 달린 단추 창 번호를 읽는다. 없으면 실패하고, Muse처럼 그대로 꺼지는 앱도 있다. 진짜 것을 같이 달아 둔다.
+        // 탐색기가 막 켜졌을 때는 아직 없을 수 있어 Sweep에서도 맞춘다
+        const string BandName = "TaskbandHWND"; IntPtr band;
+        void Band() { if (me == IntPtr.Zero) return; var b = Real == IntPtr.Zero ? IntPtr.Zero : GetPropW(Real, BandName); if (b == band) return; if (b == IntPtr.Zero) RemovePropW(me, BandName); else if (!SetPropW(me, BandName, b)) return; band = b; }
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr GetPropW(IntPtr h, string n); [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool SetPropW(IntPtr h, string n, IntPtr v); [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr RemovePropW(IntPtr h, string n);
+        public void Dispose() { if (me != IntPtr.Zero) { RemovePropW(me, BandName); band = IntPtr.Zero; DestroyWindow(me); me = IntPtr.Zero; UnregisterClassW(Cls, IntPtr.Zero); } foreach (var i in Icons) if (i.Image != null) i.Image.Dispose(); Icons.Clear(); }
 
         IntPtr Pass(uint m, IntPtr w, IntPtr l) { IntPtr r = IntPtr.Zero; if (Real != IntPtr.Zero) SendMessageTimeoutW(Real, m, w, l, 2, 1500, out r); return r; }
         IntPtr Proc(IntPtr h, uint m, IntPtr w, IntPtr l)
@@ -120,7 +125,7 @@ namespace SGCtoys
         {
             var now = new List<string>(); foreach (var t in l) if (!now.Contains(t.Key)) now.Add(t.Key); var old = Settings.Current.TrayOrder; if (old != null) for (int i = 0; i < old.Count; i++) if (!now.Contains(old[i])) now.Insert(i == 0 ? 0 : now.IndexOf(old[i - 1]) + 1, old[i]); if (now.Count > 200) now.RemoveRange(200, now.Count - 200); Settings.Current.TrayOrder = now; Settings.Current.TrayRainbow = false; Settings.Save();
         }
-        public void Sweep() { bool gone = false; for (int i = Icons.Count - 1; i >= 0; i--) if (!IsWindow(Icons[i].Hwnd)) { if (Icons[i].Image != null) Icons[i].Image.Dispose(); Icons.RemoveAt(i); gone = true; } if (gone) Tell(); }
+        public void Sweep() { Band(); bool gone = false; for (int i = Icons.Count - 1; i >= 0; i--) if (!IsWindow(Icons[i].Hwnd)) { if (Icons[i].Image != null) Icons[i].Image.Dispose(); Icons.RemoveAt(i); gone = true; } if (gone) Tell(); }
 
         // 마우스 동작을 앱에 전한다 (버전 4는 좌표와 번호를 담는 방식이 다르다)
         public void Send(TrayIcon i, uint msg, Point at)
