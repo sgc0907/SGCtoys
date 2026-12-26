@@ -15,11 +15,11 @@ namespace SGCtoys
     {
         class Job { public Rectangle Strip; public Rectangle[] Look; public IntPtr[] Hide; public float Blur; }
         // 돋보기 콜백은 프로그램에서 한 스레드만 등록할 수 있다. 그래서 창이 여럿이어도 스레드 하나가 차례로 읽는다
-        static readonly List<LiveGlass> all = new List<LiveGlass>(); static readonly AutoResetEvent wake = new AutoResetEvent(false); static Thread loop; static bool dead;
+        static readonly List<LiveGlass> all = new List<LiveGlass>(); static readonly AutoResetEvent wake = new AutoResetEvent(false); static Thread loop; static bool dead; static volatile int screens;
         readonly Control ui; readonly float s; readonly Action<Glass, Rectangle> got; volatile Job job; volatile bool ended, held, poke; int waiting; long hot, moved; public volatile bool Broken; public bool Works; public static int Seen, Made; // 읽은 수, 바뀐 수 (시험용)
         public LiveGlass(Control ui, float s, Action<Glass, Rectangle> got)
         {
-            this.ui = ui; this.s = s; this.got = got; lock (all) { if (dead) { Broken = true; return; } all.Add(this); if (loop == null) { loop = new Thread(Loop) { IsBackground = true, Name = "LiveGlass", Priority = ThreadPriority.AboveNormal }; loop.SetApartmentState(ApartmentState.STA); loop.Start(); } } Poke();
+            this.ui = ui; this.s = s; this.got = got; lock (all) { if (dead) { Broken = true; return; } all.Add(this); if (loop == null) { Microsoft.Win32.SystemEvents.DisplaySettingsChanged += delegate { screens++; wake.Set(); }; loop = new Thread(Loop) { IsBackground = true, Name = "LiveGlass", Priority = ThreadPriority.AboveNormal }; loop.SetApartmentState(ApartmentState.STA); loop.Start(); } } Poke();
         }
         void Poke() { poke = true; wake.Set(); }
         // strip을 읽되 look 안이 바뀌었을 때만 알린다. hide는 우리 창
@@ -27,7 +27,7 @@ namespace SGCtoys
         public void Pause() { job = null; } public void End() { ended = true; Poke(); }
         public void Hurry(bool on) { held = on; Interlocked.Exchange(ref moved, Environment.TickCount); if (on) Poke(); } // 창을 끌기 시작했다 / 놓았다
 
-        IntPtr host, mag; Callback back; int[] now, old; int nw, nh, misses, due; bool fresh, first = true; Rectangle size, was; float blur = -1; long seenVis; IntPtr[] hidden = new IntPtr[0]; readonly Glass a = new Glass(), b = new Glass(); readonly Stopwatch sw = new Stopwatch();
+        IntPtr host, mag; Callback back; int[] now, old; int nw, nh, misses, due; bool fresh, first = true; Rectangle size, was; float blur = -1; long seenVis; int filled, unset, made; IntPtr[] hidden = new IntPtr[0]; readonly Glass a = new Glass(), b = new Glass(); readonly Stopwatch sw = new Stopwatch();
         static void Loop()
         {
             bool ok = false; try { ok = MagInitialize(); } catch (Exception e) { SgcApp.StartLog("live glass: " + e.Message); }
@@ -48,10 +48,13 @@ namespace SGCtoys
         int Turn()
         {
             var j = job; if (j == null) { was = Rectangle.Empty; return 500; } sw.Restart();
+            int sc = screens; if (host != IntPtr.Zero && made != sc) { DestroyWindow(host); host = IntPtr.Zero; size = Rectangle.Empty; hidden = new IntPtr[0]; } made = sc; // 모니터 구성이 바뀌면 새로 만든다
             if (host == IntPtr.Zero) { host = CreateWindowExW(0x08080080, "Static", "SGCtoys glass", unchecked((int)0x80000000), 0, 0, 16, 16, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero); mag = CreateWindowExW(0, "Magnifier", "", 0x50000000, 0, 0, 16, 16, host, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero); back = Took; if (mag == IntPtr.Zero || !MagSetImageScalingCallback(mag, back)) { Broken = true; SgcApp.StartLog("live glass: no magnifier for " + ui.GetType().Name); return 0; } }
             if (size.Size != j.Strip.Size) { size = j.Strip; SetWindowPos(host, IntPtr.Zero, 0, 0, size.Width, size.Height, 0x16); SetWindowPos(mag, IntPtr.Zero, 0, 0, size.Width, size.Height, 0x16); }
             // 빼 둘 창 목록은 그 창이 화면에 보인 뒤에 넣어야 듣는다. 보이기 전에 넣으면 성공했다면서 무시하므로, 보이는 창이 달라지면 다시 넣는다
-            long vis = 0; for (int i = 0; i < j.Hide.Length; i++) if (IsWindowVisible(j.Hide[i])) vis |= 1L << (i & 63); if (!Same(hidden, j.Hide) || vis != seenVis) { hidden = j.Hide; seenVis = vis; MagSetWindowFilterList(mag, 0, hidden.Length, hidden); } fresh = false; bool ok = MagSetWindowSource(mag, new RECT5 { L = j.Strip.Left, T = j.Strip.Top, R = j.Strip.Right, B = j.Strip.Bottom }) && fresh && nw == j.Strip.Width && nh == j.Strip.Height; Seen++;
+            long vis = 0; for (int i = 0; i < j.Hide.Length; i++) if (IsWindowVisible(j.Hide[i])) vis |= 1L << (i & 63); 
+            // 모니터가 꺼졌다 켜질 때 등록이 실패하거나 풀리면 유리가 자기 그림을 읽어 계속 번진다. 그래서 1초마다 다시 넣고, 실패하면 이번 장면은 버린다
+            int t0 = Environment.TickCount; if (!Same(hidden, j.Hide) || vis != seenVis || unchecked(t0 - filled) >= 1000) { if (!MagSetWindowFilterList(mag, 0, j.Hide.Length, j.Hide)) { hidden = new IntPtr[0]; if (++unset == 5) SgcApp.StartLog("live glass: filter refused for " + ui.GetType().Name); return 200; } unset = 0; hidden = j.Hide; seenVis = vis; filled = t0; } fresh = false; bool ok = MagSetWindowSource(mag, new RECT5 { L = j.Strip.Left, T = j.Strip.Top, R = j.Strip.Right, B = j.Strip.Bottom }) && fresh && nw == j.Strip.Width && nh == j.Strip.Height; Seen++;
             if (!ok) { if (++misses > 20 && !Works) Broken = true; return 200; } misses = 0; Works = true; // 잠금 화면에서는 잠깐 읽히지 않는다
             if (was != j.Strip || blur != j.Blur || Changed(j))
             {
