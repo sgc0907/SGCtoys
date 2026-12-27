@@ -95,11 +95,24 @@ namespace SGCtoys
             src.TextChanged += delegate { if (!quiet) { typing.Stop(); typing.Start(); } };
             from.SelectedIndexChanged += delegate { if (!quiet) { AutoTarget(); Go(); } };
             to.SelectionChangeCommitted += delegate { if (Source() == "ko" && Lingo.Langs[to.SelectedIndex][0] != "ko") { Settings.Current.LingoKoreanTo = Lingo.Langs[to.SelectedIndex][0]; Settings.Save(); } Go(); }; // 한국어를 무엇으로 옮길지는 기억
-            Deactivate += delegate { if (!pin.Checked) Close(); };
+            Deactivate += delegate { if (!pin.Checked) Left(); };
             FormClosed += delegate { run++; typing.Dispose(); LingoEngine.Abort(); };
         }
         static TextBox Box(bool ro) { return new TextBox { Multiline = true, ReadOnly = ro, BorderStyle = BorderStyle.None, BackColor = Ui.Card, ForeColor = Ui.Text, Dock = DockStyle.Fill, ScrollBars = ScrollBars.Vertical, Font = Ui.F(ro ? 11f : 10f), MaxLength = Max }; }
         static Panel Frame(Control c) { var p = new Panel { Dock = DockStyle.Fill, BackColor = Ui.Card, Padding = new Padding(10, 8, 4, 8), Margin = new Padding(0, 0, 0, 8) }; p.Controls.Add(c); p.Paint += (s, e) => { var g = e.Graphics; g.Clear(Ui.Window); g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias; using (var r = Ui.RoundRect(new RectangleF(0, 0, p.Width - 1, p.Height - 1), 10)) using (var b = new SolidBrush(Ui.Card)) using (var q = new Pen(Ui.Border)) { g.FillPath(b, r); g.DrawPath(q, r); } }; p.Resize += delegate { p.Invalidate(); }; return p; }
+        // 여는 순간 창끼리 포커스가 오가면 닫지 않고 되찾는다. 그 뒤에 다른 곳을 누르면 닫는다
+        int openedAt, tries;
+        void Left()
+        {
+            var t = new System.Windows.Forms.Timer { Interval = 60 };
+            t.Tick += delegate
+            {
+                t.Dispose(); IntPtr f = Native.GetForegroundWindow(); if (IsDisposed || !Visible || pin.Checked || f == Handle) return;
+                if (Environment.TickCount - openedAt < 700 && tries < 3) { tries++; SgcApp.StartLog("lingo: focus went to " + Win.ProcessName(f) + " " + Win.ClassName(f) + ", taking it back"); Win.Activate(Handle); dst.Focus(); Left(); }
+                else Close();
+            };
+            t.Start();
+        }
         protected override void OnKeyDown(KeyEventArgs e)
         {
             if (e.KeyCode == Keys.Escape) { Close(); return; }
@@ -118,7 +131,7 @@ namespace SGCtoys
                 Location = new Point(Math.Max(a.Left + 8, Math.Min(c.X + 16, a.Right - Width - 8)), Math.Max(a.Top + 8, Math.Min(c.Y + 16, a.Bottom - Height - 8)));
                 Show();
             }
-            Win.Activate(Handle); dst.Focus(); Go();
+            openedAt = Environment.TickCount; tries = 0; Win.Activate(Handle); dst.Focus(); Go();
             if (cut) status.Text = "글이 길어 앞의 " + Max.ToString("N0") + "자만 번역해요.";
         }
         string Source() { return from.SelectedIndex > 0 ? Lingo.Langs[from.SelectedIndex - 1][0] : Lingo.Detect(src.Text); }

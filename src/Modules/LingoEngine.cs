@@ -1,5 +1,6 @@
 // LingoDeck 번역 엔진: PC 안에서 TranslateGemma(Google)를 llama.cpp 서버로 돌린다. 글은 PC 밖으로 나가지 않는다.
-// 켜는 데 몇 초(하드디스크면 30초 넘게) 걸려서 SGCtoys가 켜지면 바로 띄워 두고 기다린다(Keep, 그래픽 메모리 4.3GB). 이 설정을 끄면 쓸 때만 켜고 한동안 안 쓰면 내린다.
+// 켜는 데 몇 초(하드디스크면 30초 넘게) 걸려서 SGCtoys가 켜지면 CPU로 바로 띄워 두고 기다린다(Keep, 그래픽 메모리 0).
+// 긴 글은 CPU로 느려서(초당 8토큰) 그래픽카드(메모리 4.3GB)로 바꿔 켜고, 한동안 안 쓰면 내려서 CPU 대기로 돌아간다. Keep을 끄면 쓸 때만 그래픽카드로 켠다.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -83,7 +84,7 @@ namespace SGCtoys
 
         static readonly object gate = new object(); // 한 번에 한 번역만
         static Process server; static volatile bool ready; static string tail = ""; static int port; static string key; static DateTime last; static Timer idle; static IntPtr job;
-        static volatile HttpWebRequest active; static volatile bool keep; static int fails; static DateTime retry, born;
+        static volatile HttpWebRequest active; static volatile bool keep, gpu; static int fails; static DateTime retry, born;
 
         public static string Root { get { return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "models"); } }
         public static string Model { get { return First(Path.Combine(Root, "translate"), "*.gguf"); } }
@@ -98,7 +99,9 @@ namespace SGCtoys
             lock (gate)
             {
                 if (canceled()) throw new LingoCanceled();
-                Start(canceled, status); status("번역하는 중…");
+                bool on = Running && gpu, far = Weight(text) > 50, big = on || ((far || !keep) && Room()); // 50토큰: CPU로 8초쯤
+                if (Running && !gpu && big) Kill();
+                Start(canceled, status, big); status(far && !big ? "그래픽카드가 바빠서 CPU로 번역하는 중…" : "번역하는 중…");
                 var all = new StringBuilder(); bool byLine = false;
                 foreach (var part in Lingo.Split(text.Replace("\r\n", "\n").Replace('\r', '\n'), 1200))
                 {
@@ -131,7 +134,7 @@ namespace SGCtoys
                     if (canceled()) throw new LingoCanceled();
                     if (!(e is WebException || e is IOException) || tries >= 4) throw;
                     if (tries == 2) Kill(); // 켜 둔 채 절전에서 깨는 등으로 서버가 살아만 있고 답을 못 하면 새로 켠다
-                    if (!Running) Start(canceled, status);
+                    if (!Running) Start(canceled, status, gpu);
                 }
             }
             while (all.Length > mark && char.IsWhiteSpace(all[all.Length - 1])) all.Length--;
@@ -172,10 +175,26 @@ namespace SGCtoys
             finally { active = null; }
         }
 
-        static void Start(Func<bool> canceled, Action<string> status)
+        // 그래픽카드에 모델이 들어갈 자리가 있고 놀고 있나. 게임·다른 작업과 겹치면 서로 느려지고 CPU보다도 늦다 (12/27 잼: 540자에 47초)
+        static bool Room()
+        {
+            try
+            {
+                using (var p = Process.Start(new ProcessStartInfo("nvidia-smi.exe", "--query-gpu=memory.free,utilization.gpu --format=csv,noheader,nounits") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true }))
+                {
+                    var read = p.StandardOutput.ReadLineAsync(); if (!read.Wait(1500)) { try { p.Kill(); } catch { } return false; }
+                    var v = (read.Result ?? "").Split(','); int free, use; if (v.Length < 2 || !int.TryParse(v[0].Trim(), out free) || !int.TryParse(v[1].Trim(), out use)) return true;
+                    return free > 4800 && use < 70;
+                }
+            }
+            catch { return true; } // NVIDIA가 아니면 알 수 없으니 써 본다
+        }
+        // 번역에 나올 대강의 토큰 수
+        static double Weight(string s) { double n = 0; foreach (char c in s) n += c < 0x250 ? 0.25 : 0.6; return n; }
+        static void Start(Func<bool> canceled, Action<string> status, bool big)
         {
             last = DateTime.UtcNow; if (Running && ready) return;
-            status("번역기를 켜는 중…"); if (!Running) Launch(); // 앞 번역이 취소돼 켜지는 중이면 그 서버를 이어서 기다린다 (안 기다리면 503)
+            status(big && keep ? "긴 글이라 그래픽카드로 번역할게요. 켜는 중…" : "번역기를 켜는 중…"); if (!Running) Launch(big); // 앞 번역이 취소돼 켜지는 중이면 그 서버를 이어서 기다린다 (안 기다리면 503)
             var p = server;
             for (var w = Stopwatch.StartNew(); ; Thread.Sleep(80))
             {
@@ -186,18 +205,20 @@ namespace SGCtoys
             }
             ready = true; last = DateTime.UtcNow;
         }
-        static void Launch()
+        static void Launch(bool big)
         {
-            ready = false; tail = "";
+            gpu = big; ready = false; tail = "";
             string exe = Exe, model = Model; if (exe == null || model == null) throw new FileNotFoundException("번역 모델 파일이 없어요. (" + Root + ")");
             var l = new TcpListener(IPAddress.Loopback, 0); l.Start(); port = ((IPEndPoint)l.LocalEndpoint).Port; l.Stop();
             key = Guid.NewGuid().ToString("N"); // 같은 PC의 다른 프로그램·웹페이지가 쓰지 못하게
+            // CPU 대기는 파일을 그대로 비춰 봐서(mmap) 메모리가 모자라면 윈도우가 언제든 거둬 갈 수 있다
             // -lm dio: 파일을 바로 읽는다. 기본값(mmap)보다 0.6초 빠르고 PC 메모리를 3GB 덜 쓴다 (12/25 잼)
-            var si = new ProcessStartInfo(exe, "-m \"" + model + "\" -ngl 99 -c 4096 -np 1 -lm dio --host 127.0.0.1 --port " + port) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(exe), RedirectStandardError = true, RedirectStandardOutput = true };
+            var si = new ProcessStartInfo(exe, "-m \"" + model + "\"" + (big ? " -ngl 99 -lm dio" : " -ngl 0 -dev none -t 8 -tb 8") + " -c 4096 -np 1 --host 127.0.0.1 --port " + port) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(exe), RedirectStandardError = true, RedirectStandardOutput = true };
             si.EnvironmentVariables["LLAMA_API_KEY"] = key;
             var p = new Process { StartInfo = si };
             p.ErrorDataReceived += (s, e) => { if (e.Data != null) tail = e.Data; }; p.OutputDataReceived += delegate { };
-            p.Start(); Bind(p); p.BeginErrorReadLine(); p.BeginOutputReadLine(); server = p; born = DateTime.UtcNow;
+            p.Start(); Bind(p); if (!big) try { p.PriorityClass = ProcessPriorityClass.BelowNormal; } catch { } // 음악·게임을 방해하지 않게
+            p.BeginErrorReadLine(); p.BeginOutputReadLine(); server = p; born = DateTime.UtcNow;
             Arm(1000, 1000);
         }
         static bool Healthy() { try { using (var r = Web("/health", 2000).GetResponse()) return ((HttpWebResponse)r).StatusCode == HttpStatusCode.OK; } catch { return false; } }
@@ -209,23 +230,23 @@ namespace SGCtoys
         // 켜고 나서 처음 하는 번역은 느려서 짧은 글로 미리 한 번 돌려 둔다
         static void Prime()
         {
-            if (!keep || !Monitor.TryEnter(gate)) return;
+            if (!keep || gpu || !Monitor.TryEnter(gate)) return;
             try { One(Prompt("Hello.", "en", "ko"), 6, () => false, s => { }); } catch { } finally { Monitor.Exit(gate); }
         }
         static void Tick()
         {
-            if (Running && !ready && Healthy()) { ready = true; SgcApp.StartLog("lingo: ready in " + (int)(DateTime.UtcNow - born).TotalMilliseconds + "ms"); Prime(); }
+            if (Running && !ready && Healthy()) { ready = true; SgcApp.StartLog("lingo: " + (gpu ? "gpu" : "cpu") + " ready in " + (int)(DateTime.UtcNow - born).TotalMilliseconds + "ms"); Prime(); }
             if (ready || !Running) Arm(15000, 15000);
             if (keep && Running && (DateTime.UtcNow - born).TotalMinutes > 2) fails = 0;
-            if (Running ? keep : !keep || DateTime.UtcNow < retry || !Ready) return;
+            if (Running ? keep && !gpu : !keep || DateTime.UtcNow < retry || !Ready) return;
             if (!Monitor.TryEnter(gate)) { if (!Running) Arm(1000, 15000); return; } // 막 내리는 중이면 곧 다시
             if (!Running)
             {   // 계속 죽는 PC(그래픽 메모리 부족 등)에서는 간격을 늘려 가며 다시 해 본다
-                try { retry = DateTime.UtcNow.AddSeconds(Math.Min(1800, 15 << Math.Min(fails++, 7))); Launch(); if (!keep) Kill(); }
+                try { retry = DateTime.UtcNow.AddSeconds(Math.Min(1800, 15 << Math.Min(fails++, 7))); Launch(false); if (!keep) Kill(); }
                 catch (Exception e) { SgcApp.StartLog("lingo: " + e.Message); } finally { Monitor.Exit(gate); }
                 return;
             }
-            try { if ((DateTime.UtcNow - last).TotalMinutes >= Math.Max(1, Settings.Current.LingoIdleMinutes)) Kill(); } finally { Monitor.Exit(gate); }
+            try { if ((DateTime.UtcNow - last).TotalMinutes >= Math.Max(1, Settings.Current.LingoIdleMinutes)) { Kill(); if (keep) { retry = DateTime.MinValue; Arm(500, 15000); } } } finally { Monitor.Exit(gate); }
         }
         public static void Stop() { keep = false; Kill(); }
         static void Kill() { ready = false; var p = server; server = null; if (p != null) try { if (!p.HasExited) { p.Kill(); p.WaitForExit(3000); } p.Dispose(); } catch { } }
