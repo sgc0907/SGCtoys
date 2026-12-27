@@ -111,6 +111,7 @@ namespace SGCtoys
         public readonly OtpHotkeyModule OtpHotkey;
         public readonly LingoModule Lingo;
         public readonly RecordModule Record;
+        public readonly FreeModule Free;
         public readonly FindModule Find;
         public readonly SongModule Song = new SongModule();
         public readonly LockKeysModule LockKeys;
@@ -159,7 +160,7 @@ namespace SGCtoys
             Application.Idle += FirstIdle;
             Worker.Enqueue(OpenRgb.EnsureServer); // 조명 제어용 OpenRGB 서버
             Worker.Enqueue(() => { System.Threading.Thread.Sleep(8000); if (MysticGpu.Available) BrightnessModule.LightLog("startup gpu on request", MysticGpu.Request(true)); }); // 평소엔 그래픽카드 조명 켜 둠 (흰색 Breathing). 메인보드·팬 조명은 켜지 않음 (사용자: "팬 다시 꺼")
-            Lingo = new LingoModule(RunOnUi);
+            Lingo = new LingoModule(RunOnUi); Free = new FreeModule(RunOnUi);
             KeyboardHook.Register(Song);
             KeyboardHook.Register(LockKeys = new LockKeysModule(VolumeOsd)); // KeyLayer가 CapsLock을 삼키기 전에
             KeyboardHook.Register(Lingo);     // 보기만 하고 삼키지 않으므로 맨 앞
@@ -254,7 +255,7 @@ namespace SGCtoys
             OtpTray.WatchEnteExports();
             OtpHotkey.Reload(s.OtpHotkey);
             OtpHotkey.SetEnabled(true);
-            Lingo.SetEnabled(s.LingoEnabled);
+            Lingo.SetEnabled(s.LingoEnabled); Free.SetEnabled(s.FreeEnabled);
             CatMeter.SetEnabled(s.CatMeterEnabled); Sync.SetEnabled(s.SyncEnabled); Talk.SetEnabled(s.TalkEnabled); Notice.SetEnabled(s.NoticeSpotEnabled); Glide.SetEnabled(s.SnapGlideEnabled); Dock.SetEnabled(s.DockEnabled); Dock.Recheck(); Sizes.SetEnabled(s.SizeEnabled); Restyle();
             Song.SetEnabled(s.SongEnabled);
             LockKeys.SetEnabled(s.LockKeysEnabled);

@@ -49,6 +49,13 @@ namespace SGCtoys
             page.Controls.Add(new Card().Add(Row("알아 둘 점", "막대를 끄는 동안 독과 시계에서 바로 볼 수 있어요. 다른 유리판은 다음에 열 때 바뀌어요. Windows 설정에서 투명 효과를 끄면 유리 대신 단색으로 보여요.", null))); return page;
         }
 
+        Control BuildFree()
+        {
+            var page = NewPage("FreeDeck", "사용 중이라 지우지 못할 때, 잡고 있는 프로그램을 알려 줘요");
+            page.Controls.Add(ModuleCard("\uE785", "FreeDeck 사용", "Windows의 '사용 중인 폴더', '사용 중인 파일' 창이 뜨면 바로 아래에 나와요. 이름 바꾸기와 옮기기가 막혔을 때도 나와요.", () => Settings.Current.FreeEnabled, v => Settings.Current.FreeEnabled = v));
+            page.Controls.Add(new Card().Add(Row("끝내고 다시 시도", "프로그램을 바로 끝내고, 더 잡고 있는 것이 없으면 다시 시도까지 눌러요. 저장하지 않은 내용은 사라져요.", null)).Add(Divider()).Add(Row("끝낼 수 없는 것", "Windows가 돌아가는 데 필요한 프로그램에는 버튼이 없어요. 관리자 권한으로 켠 프로그램은 승인 창이 한 번 떠요.", null)));
+            return page;
+        }
         Control BuildSize()
         {
             var page = NewPage("SizeDeck", "탐색기 창 아래쪽에 폴더 크기를 보여 줘요");

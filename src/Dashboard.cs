@@ -59,12 +59,12 @@ namespace SGCtoys
             pages["view"] = BuildView;
             pages["play"] = BuildPlay;
             pages["sync"] = BuildSync;
-            pages["dock"] = BuildDock; pages["clock"] = BuildClock; pages["glass"] = BuildGlass; pages["size"] = BuildSize; pages["pick"] = BuildPick;
+            pages["dock"] = BuildDock; pages["clock"] = BuildClock; pages["glass"] = BuildGlass; pages["size"] = BuildSize; pages["free"] = BuildFree; pages["pick"] = BuildPick;
 
             // 비슷한 일을 하는 도구는 한 메뉴에 모으고 탭으로 오간다. Dock=Top은 나중에 추가한 것이 위로 가므로 역순으로 추가
             AddNav("light", "\uE781", "조명", new Tool("lighting", "Lighting", () => Settings.Current.LightingWithMonitorOff));
             AddNav("safe", "\uE72E", "인증과 VPN", new Tool("otp", "OTPVault", null), new Tool("vpn", "JapanGate", () => Settings.Current.VpnEnabled && app.Vpn.State == VpnState.Connected));
-            AddNav("files", "\uE8B7", "파일", new Tool("size", "SizeDeck", () => Settings.Current.SizeEnabled), new Tool("zip", "ZipDeck", () => Settings.Current.ZipEnabled), new Tool("sync", "SyncDeck", () => Settings.Current.SyncEnabled));
+            AddNav("files", "\uE8B7", "파일", new Tool("size", "SizeDeck", () => Settings.Current.SizeEnabled), new Tool("free", "FreeDeck", () => Settings.Current.FreeEnabled), new Tool("zip", "ZipDeck", () => Settings.Current.ZipEnabled), new Tool("sync", "SyncDeck", () => Settings.Current.SyncEnabled));
             AddNav("docks", "\uE75B", "독과 유리", new Tool("dock", "DockBar", () => Settings.Current.DockEnabled), new Tool("clock", "DockClock", () => Settings.Current.DockClockEnabled), new Tool("glass", "GlassLook", () => Settings.Current.GlassLookEnabled));
             AddNav("sound", "\uE8D6", "음악과 소리", new Tool("song", "SongDeck", () => Settings.Current.SongEnabled), new Tool("volume", "VolumeFlyout", () => Settings.Current.VolumeOsdEnabled));
             AddNav("media", "\uE91B", "사진과 동영상", new Tool("view", "ViewDeck", () => Settings.Current.ViewEnabled), new Tool("play", "PlayDeck", () => Settings.Current.PlayEnabled));
@@ -394,6 +394,7 @@ namespace SGCtoys
             page.Controls.Add(Section("파일"));
             page.Controls.Add(Group(
                 ModuleRow("\uE8B7", "SizeDeck", "탐색기 창 아래쪽에 폴더 크기, 누르면 큰 것부터 보기", () => Settings.Current.SizeEnabled, v => Settings.Current.SizeEnabled = v),
+                ModuleRow("\uE785", "FreeDeck", "사용 중이라 못 지울 때, 잡고 있는 프로그램을 보고 바로 끝내기", () => Settings.Current.FreeEnabled, v => Settings.Current.FreeEnabled = v),
                 ModuleRow("\uF012", "ZipDeck", "탐색기 우클릭으로 압축하고 풀기, 압축 파일 안 보기", () => Settings.Current.ZipEnabled, v => Settings.Current.ZipEnabled = v),
                 ModuleRow("\uE895", "SyncDeck", "Syncthing을 켜 두고 동기화 상태를 트레이에 표시", () => Settings.Current.SyncEnabled, v => Settings.Current.SyncEnabled = v)));
             page.Controls.Add(Section("모니터와 조명"));
