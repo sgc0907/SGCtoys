@@ -21,8 +21,10 @@ namespace SGCtoys
         public void SetEnabled(bool on)
         {
             if (Enabled && !on) { if (win != null && !win.IsDisposed) win.Close(); ThreadPool.QueueUserWorkItem(delegate { LingoEngine.Stop(); }); }
-            Enabled = on;
+            Enabled = on; Hot();
         }
+        // SGCtoys의 단축키·독이 먼저 뜨게 3초 뒤에 읽는다
+        public void Hot() { if (Enabled) LingoEngine.Keep(Settings.Current.LingoHot, 3000); }
 
         // 키는 절대 삼키지 않는다 (복사는 원래대로 되고, 두 번째에 창만 띄움)
         public bool OnKey(int vk, bool up, bool excluded)

@@ -103,6 +103,7 @@ namespace SGCtoys
 
         // ---- LingoDeck ----
         [DataMember] public string LingoKoreanTo;     // 한국어를 옮길 언어 (en, ja …)
+        [DataMember] public bool LingoHot;           // SGCtoys가 켜질 때 번역 모델도 띄워 두기
         [DataMember] public int LingoIdleMinutes;     // 안 쓰면 모델을 내리는 시간
 
         // ---- 이미지 붙여넣기 ----
@@ -141,7 +142,7 @@ namespace SGCtoys
             RecordSound = true;
             RecordFps = 60;
             LingoKoreanTo = "en";
-            LingoIdleMinutes = 3;
+            LingoIdleMinutes = 3; LingoHot = true;
             LightingWithMonitorOff = true;
             ExcludedProcesses = new List<string> { "EternalReturn.exe" };
             VolumeStep = 2;

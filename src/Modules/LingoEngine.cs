@@ -1,5 +1,5 @@
 // LingoDeck 번역 엔진: PC 안에서 TranslateGemma(Google)를 llama.cpp 서버로 돌린다. 글은 PC 밖으로 나가지 않는다.
-// 쓸 때만 켜고(모델이 SSD에 있을 때 몇 초, 하드디스크면 30초 넘게, 그래픽 메모리 4.3GB) 한동안 안 쓰면 꺼서 메모리를 돌려준다.
+// 켜는 데 몇 초(하드디스크면 30초 넘게) 걸려서 SGCtoys가 켜지면 바로 띄워 두고 기다린다(Keep, 그래픽 메모리 4.3GB). 이 설정을 끄면 쓸 때만 켜고 한동안 안 쓰면 내린다.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -83,7 +83,7 @@ namespace SGCtoys
 
         static readonly object gate = new object(); // 한 번에 한 번역만
         static Process server; static volatile bool ready; static string tail = ""; static int port; static string key; static DateTime last; static Timer idle; static IntPtr job;
-        static volatile HttpWebRequest active;
+        static volatile HttpWebRequest active; static volatile bool keep; static int fails; static DateTime retry, born;
 
         public static string Root { get { return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "models"); } }
         public static string Model { get { return First(Path.Combine(Root, "translate"), "*.gguf"); } }
@@ -130,6 +130,7 @@ namespace SGCtoys
                 {   // 서버가 응답 도중 연결을 가끔 끊는다(12/24 시험: 40번 중 4번) → 그 조각만 다시
                     if (canceled()) throw new LingoCanceled();
                     if (!(e is WebException || e is IOException) || tries >= 4) throw;
+                    if (tries == 2) Kill(); // 켜 둔 채 절전에서 깨는 등으로 서버가 살아만 있고 답을 못 하면 새로 켠다
                     if (!Running) Start(canceled, status);
                 }
             }
@@ -181,7 +182,7 @@ namespace SGCtoys
                 if (canceled()) { throw new LingoCanceled(); } // 켜지던 서버는 그대로 둔다 (다음 번역이 이어서 기다림)
                 if (p.HasExited) { server = null; throw new InvalidOperationException("번역기를 켜지 못했어요. " + tail); }
                 if (Healthy()) break;
-                if (w.ElapsedMilliseconds > 180000) { Stop(); throw new InvalidOperationException("번역기가 3분 넘게 켜지지 않아요."); }
+                if (w.ElapsedMilliseconds > 180000) { Kill(); throw new InvalidOperationException("번역기가 3분 넘게 켜지지 않아요."); }
             }
             ready = true; last = DateTime.UtcNow;
         }
@@ -196,17 +197,38 @@ namespace SGCtoys
             si.EnvironmentVariables["LLAMA_API_KEY"] = key;
             var p = new Process { StartInfo = si };
             p.ErrorDataReceived += (s, e) => { if (e.Data != null) tail = e.Data; }; p.OutputDataReceived += delegate { };
-            p.Start(); Bind(p); p.BeginErrorReadLine(); p.BeginOutputReadLine(); server = p;
-            if (idle == null) idle = new Timer(delegate { Tick(); }, null, 15000, 15000);
+            p.Start(); Bind(p); p.BeginErrorReadLine(); p.BeginOutputReadLine(); server = p; born = DateTime.UtcNow;
+            Arm(1000, 1000);
         }
         static bool Healthy() { try { using (var r = Web("/health", 2000).GetResponse()) return ((HttpWebResponse)r).StatusCode == HttpStatusCode.OK; } catch { return false; } }
 
+        // 늘 켜 두기. 켜짐: 잠시 뒤 띄우고, 도중에 죽으면 다시 띄운다. 꺼짐: 쓰던 서버는 정한 시간이 지나면 내려간다
+        public static void Keep(bool on, int wait) { if (keep == on) return; keep = on; fails = 0; retry = DateTime.MinValue; if (on) Arm(wait, 15000); }
+        static void Arm(int due, int every) { lock (typeof(LingoEngine)) { if (idle == null) idle = new Timer(delegate { Tick(); }, null, due, every); else idle.Change(due, every); } }
+
+        // 켜고 나서 처음 하는 번역은 느려서 짧은 글로 미리 한 번 돌려 둔다
+        static void Prime()
+        {
+            if (!keep || !Monitor.TryEnter(gate)) return;
+            try { One(Prompt("Hello.", "en", "ko"), 6, () => false, s => { }); } catch { } finally { Monitor.Exit(gate); }
+        }
         static void Tick()
         {
-            if (!Running || !Monitor.TryEnter(gate)) return;
-            try { if ((DateTime.UtcNow - last).TotalMinutes >= Math.Max(1, Settings.Current.LingoIdleMinutes)) Stop(); } finally { Monitor.Exit(gate); }
+            if (Running && !ready && Healthy()) { ready = true; SgcApp.StartLog("lingo: ready in " + (int)(DateTime.UtcNow - born).TotalMilliseconds + "ms"); Prime(); }
+            if (ready || !Running) Arm(15000, 15000);
+            if (keep && Running && (DateTime.UtcNow - born).TotalMinutes > 2) fails = 0;
+            if (Running ? keep : !keep || DateTime.UtcNow < retry || !Ready) return;
+            if (!Monitor.TryEnter(gate)) { if (!Running) Arm(1000, 15000); return; } // 막 내리는 중이면 곧 다시
+            if (!Running)
+            {   // 계속 죽는 PC(그래픽 메모리 부족 등)에서는 간격을 늘려 가며 다시 해 본다
+                try { retry = DateTime.UtcNow.AddSeconds(Math.Min(1800, 15 << Math.Min(fails++, 7))); Launch(); if (!keep) Kill(); }
+                catch (Exception e) { SgcApp.StartLog("lingo: " + e.Message); } finally { Monitor.Exit(gate); }
+                return;
+            }
+            try { if ((DateTime.UtcNow - last).TotalMinutes >= Math.Max(1, Settings.Current.LingoIdleMinutes)) Kill(); } finally { Monitor.Exit(gate); }
         }
-        public static void Stop() { var p = server; server = null; if (p != null) try { if (!p.HasExited) { p.Kill(); p.WaitForExit(3000); } p.Dispose(); } catch { } }
+        public static void Stop() { keep = false; Kill(); }
+        static void Kill() { ready = false; var p = server; server = null; if (p != null) try { if (!p.HasExited) { p.Kill(); p.WaitForExit(3000); } p.Dispose(); } catch { } }
 
         // SGCtoys가 어떻게 끝나든(강제 종료 포함) 서버도 같이 끝나게 묶는다
         public static void Bind(Process p)
