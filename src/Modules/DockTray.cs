@@ -7,6 +7,7 @@ using System.Drawing;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading;
 using Microsoft.Win32;
 
 namespace SGCtoys
@@ -39,7 +40,7 @@ namespace SGCtoys
         public DockTray() { proc = Proc; }
         public void Start()
         {
-            Real = FindReal(IntPtr.Zero); var c = new WC { proc = proc, name = Cls }; RegisterClassW(ref c); me = CreateWindowExW(0x08000088, Cls, "", 0x82000000, 0, 0, 0, 0, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero); if (me == IntPtr.Zero) return; ChangeWindowMessageFilterEx(me, 0x4A, 1, IntPtr.Zero); Band(); Front();
+            Real = FindReal(IntPtr.Zero); var c = new WC { proc = proc, name = Cls }; RegisterClassW(ref c); me = CreateWindowExW(0x08000088, Cls, "", 0x82000000, 0, 0, 0, 0, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero); if (me == IntPtr.Zero) return; ChangeWindowMessageFilterEx(me, 0x4A, 1, IntPtr.Zero); Band(); Front(); WatchPicks();
         }
         public void Call() // 자리를 다 잡은 뒤에 부른다. 가짜 창이 맨 앞에 있어야 아이콘이 이쪽으로 온다
         {
@@ -55,7 +56,7 @@ namespace SGCtoys
         const string BandName = "TaskbandHWND"; IntPtr band;
         void Band() { if (me == IntPtr.Zero) return; var b = Real == IntPtr.Zero ? IntPtr.Zero : GetPropW(Real, BandName); if (b == band) return; if (b == IntPtr.Zero) RemovePropW(me, BandName); else if (!SetPropW(me, BandName, b)) return; band = b; }
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr GetPropW(IntPtr h, string n); [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool SetPropW(IntPtr h, string n, IntPtr v); [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr RemovePropW(IntPtr h, string n);
-        public void Dispose() { if (me != IntPtr.Zero) { RemovePropW(me, BandName); band = IntPtr.Zero; DestroyWindow(me); me = IntPtr.Zero; UnregisterClassW(Cls, IntPtr.Zero); } foreach (var i in Icons) if (i.Image != null) i.Image.Dispose(); Icons.Clear(); }
+        public void Dispose() { if (quit != null) { quit.Set(); quit = null; } if (me != IntPtr.Zero) { RemovePropW(me, BandName); band = IntPtr.Zero; DestroyWindow(me); me = IntPtr.Zero; UnregisterClassW(Cls, IntPtr.Zero); } foreach (var i in Icons) if (i.Image != null) i.Image.Dispose(); Icons.Clear(); }
 
         IntPtr Pass(uint m, IntPtr w, IntPtr l) { IntPtr r = IntPtr.Zero; if (Real != IntPtr.Zero) SendMessageTimeoutW(Real, m, w, l, 2, 1500, out r); return r; }
         IntPtr Proc(IntPtr h, uint m, IntPtr w, IntPtr l)
@@ -104,16 +105,39 @@ namespace SGCtoys
         // Windows 설정에서 "작업 표시줄에 표시"로 고른 아이콘인지. 안 고른 것은 펼침 창으로
         static bool Promoted(string exe, uint id, Guid g)
         {
-            try
-            {
-                string name = Path.GetFileName(exe).ToLowerInvariant(); bool any = false, all = false; using (var k = Registry.CurrentUser.OpenSubKey(@"Control Panel\NotifyIconSettings")) if (k != null) foreach (var s in k.GetSubKeyNames()) using (var q = k.OpenSubKey(s))
-                        {
-                            var path = q.GetValue("ExecutablePath") as string; if (path == null || Path.GetFileName(path).ToLowerInvariant() != name) continue; bool on = Convert.ToInt32(q.GetValue("IsPromoted", 0)) != 0; Guid qg; var gs = q.GetValue("IconGuid") as string; bool has = gs != null && Guid.TryParse(gs, out qg) && g != Guid.Empty && qg == g; if (has) return on;
-                            if (g == Guid.Empty && q.GetValue("UID") != null && unchecked((uint)Convert.ToInt64(q.GetValue("UID"))) == id) { any = true; all |= on; }
-                        } return any && all;
-            }
-            catch (Exception) { return false; }
+            var l = picks ?? (picks = ReadPicks()); string name = Path.GetFileName(exe).ToLowerInvariant(); bool any = false, all = true;
+            foreach (var p in l) { if (p.File != name) continue; if (g != Guid.Empty) { if (p.Guid == g) return p.On; } else if (p.Id == id) { any = true; all &= p.On; } } return any && all;
         }
+        class Pick { public string File; public uint? Id; public Guid Guid; public bool On; }
+        static volatile List<Pick> picks; volatile bool repick; AutoResetEvent quit;
+        static List<Pick> ReadPicks()
+        {
+            var l = new List<Pick>(); try { using (var k = Registry.CurrentUser.OpenSubKey(PickKey)) if (k != null) foreach (var s in k.GetSubKeyNames()) try { using (var q = k.OpenSubKey(s))
+                            {
+                                var path = q == null ? null : q.GetValue("ExecutablePath") as string; if (path == null) continue; var p = new Pick { File = Path.GetFileName(path).ToLowerInvariant(), On = Convert.ToInt32(q.GetValue("IsPromoted", 0)) != 0 }; Guid g; if (Guid.TryParse(q.GetValue("IconGuid") as string, out g)) p.Guid = g; var u = q.GetValue("UID"); if (u != null) p.Id = unchecked((uint)Convert.ToInt64(u)); l.Add(p);
+                            } } catch (Exception) { } } catch (Exception) { } return l;
+        }
+        // 설정에서 표시 여부를 바꾸면 켜 둔 채로 따라간다. 여기서는 목록만 새로 읽고, 아이콘은 Sweep이 화면 스레드에서 옮긴다
+        const string PickKey = @"Control Panel\NotifyIconSettings"; [DllImport("advapi32.dll")] static extern int RegNotifyChangeKeyValue(IntPtr k, bool sub, int filter, IntPtr ev, bool async);
+        void WatchPicks()
+        {
+            var end = quit = new AutoResetEvent(false); var t = new Thread(() =>
+            {
+                try
+                {
+                    using (var k = Registry.CurrentUser.OpenSubKey(PickKey)) using (var ev = new AutoResetEvent(false))
+                    {
+                        if (k == null) return;
+                        while (RegNotifyChangeKeyValue(k.Handle.DangerousGetHandle(), true, 5, ev.SafeWaitHandle.DangerousGetHandle(), true) == 0)
+                        {
+                            picks = ReadPicks(); repick = true; if (WaitHandle.WaitAny(new WaitHandle[] { end, ev }) == 0) return; if (end.WaitOne(700)) return;
+                        }
+                    }
+                }
+                catch (Exception e) { SgcApp.StartLog("dock tray picks: " + e.Message); }
+            }); t.IsBackground = true; t.Priority = ThreadPriority.BelowNormal; t.Start();
+        }
+        bool Repick() { if (!repick) return false; repick = false; bool any = false; foreach (var i in Icons) { bool on = Promoted(i.Exe, i.Id, i.Guid); if (on != i.Shown) { i.Shown = on; any = true; } } return any; }
         // 숨긴 아이콘 순서. 새로 온 아이콘은 뒤에 붙는다
         static int Place(List<string> o, TrayIcon t) { int i = o.IndexOf(t.Key); if (i >= 0) return i; i = o.FindIndex(k => k.StartsWith(t.File1 + "|", StringComparison.Ordinal)); return i < 0 ? int.MaxValue : i; } // 켤 때마다 번호가 바뀌는 앱은 파일 이름으로
         public static List<TrayIcon> Sort(List<TrayIcon> l)
@@ -125,7 +149,7 @@ namespace SGCtoys
         {
             var now = new List<string>(); foreach (var t in l) if (!now.Contains(t.Key)) now.Add(t.Key); var old = Settings.Current.TrayOrder; if (old != null) for (int i = 0; i < old.Count; i++) if (!now.Contains(old[i])) now.Insert(i == 0 ? 0 : now.IndexOf(old[i - 1]) + 1, old[i]); if (now.Count > 200) now.RemoveRange(200, now.Count - 200); Settings.Current.TrayOrder = now; Settings.Current.TrayRainbow = false; Settings.Save();
         }
-        public void Sweep() { Band(); bool gone = false; for (int i = Icons.Count - 1; i >= 0; i--) if (!IsWindow(Icons[i].Hwnd)) { if (Icons[i].Image != null) Icons[i].Image.Dispose(); Icons.RemoveAt(i); gone = true; } if (gone) Tell(); }
+        public void Sweep() { Band(); bool gone = Repick(); for (int i = Icons.Count - 1; i >= 0; i--) if (!IsWindow(Icons[i].Hwnd)) { if (Icons[i].Image != null) Icons[i].Image.Dispose(); Icons.RemoveAt(i); gone = true; } if (gone) Tell(); }
 
         // 마우스 동작을 앱에 전한다 (버전 4는 좌표와 번호를 담는 방식이 다르다)
         public void Send(TrayIcon i, uint msg, Point at)
