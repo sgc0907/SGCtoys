@@ -40,7 +40,7 @@ namespace SGCtoys
         public DockTray() { proc = Proc; }
         public void Start()
         {
-            Real = FindReal(IntPtr.Zero); var c = new WC { proc = proc, name = Cls }; RegisterClassW(ref c); me = CreateWindowExW(0x08000088, Cls, "", 0x82000000, 0, 0, 0, 0, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero); if (me == IntPtr.Zero) return; ChangeWindowMessageFilterEx(me, 0x4A, 1, IntPtr.Zero); Band(); Front(); WatchPicks();
+            Real = FindReal(IntPtr.Zero); Recall(); var c = new WC { proc = proc, name = Cls }; RegisterClassW(ref c); me = CreateWindowExW(0x08000088, Cls, "", 0x82000000, 0, 0, 0, 0, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero); if (me == IntPtr.Zero) return; ChangeWindowMessageFilterEx(me, 0x4A, 1, IntPtr.Zero); Band(); Front(); WatchPicks();
         }
         public void Call() // 자리를 다 잡은 뒤에 부른다. 가짜 창이 맨 앞에 있어야 아이콘이 이쪽으로 온다
         {
@@ -67,7 +67,7 @@ namespace SGCtoys
                 {
                     long kind = (long)Marshal.ReadIntPtr(l); int n = Marshal.ReadInt32(l, 8); IntPtr p = Marshal.ReadIntPtr(l, 16);
                     if (kind == 3 && n >= 40) { var at = Where(p); if (at != IntPtr.Zero) return at; }
-                    var r = Pass(m, w, l); if (kind == 1 && n >= 300 && Take(p, n)) return (IntPtr)1; return r;
+                    var r = Pass(m, w, l); if (kind == 1 && n >= 300 && Take(p, n, r != IntPtr.Zero)) return (IntPtr)1; return r;
                 }
                 if (m >= 0x400 && m < 0x8000) return Pass(m, w, l);
             }
@@ -80,12 +80,12 @@ namespace SGCtoys
         {
             int msg = Marshal.ReadInt32(p, 4); var g = (Guid)Marshal.PtrToStructure(p + 24, typeof(Guid)); var i = Find(Hw(p, 16), (uint)Marshal.ReadInt32(p, 20), g); if (i == null || i.At.IsEmpty) return IntPtr.Zero; int x = msg == 1 ? i.At.Left : i.At.Right, y = msg == 1 ? i.At.Top : i.At.Bottom; return new IntPtr((y & 0xFFFF) << 16 | x & 0xFFFF);
         }
-        bool Take(IntPtr p, int n)
+        bool Take(IntPtr p, int n, bool real)
         {
             if (Marshal.ReadInt32(p) != 0x34753423) return false; int msg = Marshal.ReadInt32(p, 4), size = Marshal.ReadInt32(p, 8); IntPtr hw = Hw(p, 12); uint id = (uint)Marshal.ReadInt32(p, 16); int f = Marshal.ReadInt32(p, 20); var g = (f & 0x20) != 0 && size >= 952 && n >= 960 ? (Guid)Marshal.PtrToStructure(p + 944, typeof(Guid)) : Guid.Empty; var i = Find(hw, id, g);
             if (msg == 2) { if (i == null) return false; Icons.Remove(i); if (i.Image != null) i.Image.Dispose(); Tell(); return true; }
             if (msg == 4) { if (i == null) return false; i.Version = (uint)Marshal.ReadInt32(p, 808); return true; } if (msg == 3) return i != null; if (msg != 0 && msg != 1) return false;
-            if (i == null) { if (msg == 1 || !IsWindow(hw)) return false; i = new TrayIcon { Hwnd = hw, Id = id, Guid = g }; Wev.GetWindowThreadProcessId(hw, out i.Pid); i.Exe = Exe(i.Pid); i.Shown = Promoted(i.Exe, id, g); Icons.Add(i); }
+            if (i == null) { if ((msg == 1 && !(real && (f & 3) == 3)) || !IsWindow(hw)) return false; /*고치라는 소식이라도 진짜 작업 표시줄이 아는 아이콘이면 받는다*/ i = new TrayIcon { Hwnd = hw, Id = id, Guid = g }; Wev.GetWindowThreadProcessId(hw, out i.Pid); i.Exe = Exe(i.Pid); i.Shown = Promoted(i.Exe, id, g); Icons.Add(i); }
             i.Hwnd = hw; if ((f & 1) != 0) i.Callback = (uint)Marshal.ReadInt32(p, 24); if ((f & 4) != 0) i.Tip = Marshal.PtrToStringUni(p + 32, 128).Split('\0')[0]; if ((f & 8) != 0 && (Marshal.ReadInt32(p, 292) & 1) != 0) i.Hidden = (Marshal.ReadInt32(p, 288) & 1) != 0;
             if ((f & 2) != 0) { var b = Picture(Hw(p, 28)); var was = i.Image; i.Image = b; i.Plain = b != null && Grey(b); if (was != null) was.Dispose(); } Tell(); return true;
         }
@@ -101,6 +101,34 @@ namespace SGCtoys
             if (t.Image == null) return; if (!t.Plain) { g.DrawImage(t.Image, q); return; } using (var at = new System.Drawing.Imaging.ImageAttributes()) { var m = new System.Drawing.Imaging.ColorMatrix { Matrix00 = 0, Matrix11 = 0, Matrix22 = 0, Matrix40 = ink.R / 255f, Matrix41 = ink.G / 255f, Matrix42 = ink.B / 255f }; at.SetColorMatrix(m); g.DrawImage(t.Image, q, 0, 0, t.Image.Width, t.Image.Height, GraphicsUnit.Pixel, at); }
         }
         static string Exe(uint pid) { var h = OpenProcess(0x1000, false, pid); if (h == IntPtr.Zero) return ""; try { var s = new StringBuilder(1024); int n = s.Capacity; return QueryFullProcessImageNameW(h, 0, s, ref n) ? s.ToString() : ""; } finally { CloseHandle(h); } }
+
+        // 켜질 때 딱 한 번만 아이콘을 알리는 앱이 있다(Quick Share). SGCtoys가 다시 켜져도 잃지 않게 적어 두고 이어받는다.
+        // 진짜 작업 표시줄에도 아직 있는 것만 되살린다. 그래서 가짜 창을 만들기 전에 불러야 한다
+        [StructLayout(LayoutKind.Sequential)] struct NID { public int size; public IntPtr hwnd; public uint id; public Guid guid; } [DllImport("shell32.dll")] static extern int Shell_NotifyIconGetRect(ref NID n, out Native.RECT r);
+        static string Book { get { return Path.Combine(Settings.Dir, "tray-icons.txt"); } } string booked;
+        void Remember()
+        {
+            var l = Icons.FindAll(i => i.Image != null && i.Exe != "" && i.File1 != "sgctoys.exe"); var k = new StringBuilder(); foreach (var i in l) k.Append(i.Hwnd).Append('|').Append(i.Id).Append('|').Append(i.Guid).Append('|').Append(i.Callback).Append('|').Append(i.Version).Append('|').Append(i.Hidden).Append('\n'); if (k.ToString() == booked) return; booked = k.ToString();
+            try
+            {
+                var b = new StringBuilder(); foreach (var i in l) using (var m = new MemoryStream()) { i.Image.Save(m, System.Drawing.Imaging.ImageFormat.Png); b.Append(string.Join("\t", new[] { ((long)i.Hwnd).ToString(), i.Id.ToString(), i.Guid.ToString(), i.Callback.ToString(), i.Version.ToString(), i.Hidden ? "1" : "0", i.Pid.ToString(), i.Exe, Convert.ToBase64String(Encoding.UTF8.GetBytes(i.Tip)), Convert.ToBase64String(m.ToArray()) })).Append('\n'); } File.WriteAllText(Book, b.ToString());
+            }
+            catch (Exception e) { SgcApp.StartLog("dock tray book: " + e.Message); }
+        }
+        void Recall()
+        {
+            int n = 0; try
+            {
+                if (!File.Exists(Book)) return; foreach (var line in File.ReadAllLines(Book)) try
+                    {
+                        var a = line.Split('\t'); if (a.Length != 10) continue; var i = new TrayIcon { Hwnd = new IntPtr(long.Parse(a[0])), Id = uint.Parse(a[1]), Guid = new Guid(a[2]), Callback = uint.Parse(a[3]), Version = uint.Parse(a[4]), Hidden = a[5] == "1", Pid = uint.Parse(a[6]), Exe = a[7], Tip = Encoding.UTF8.GetString(Convert.FromBase64String(a[8])) };
+                        uint pid; if (!IsWindow(i.Hwnd)) continue; Wev.GetWindowThreadProcessId(i.Hwnd, out pid); if (pid != i.Pid || !Exe(pid).Equals(i.Exe, StringComparison.OrdinalIgnoreCase)) continue;
+                        var q = new NID { hwnd = i.Guid == Guid.Empty ? i.Hwnd : IntPtr.Zero, id = i.Guid == Guid.Empty ? i.Id : 0, guid = i.Guid }; q.size = Marshal.SizeOf(q); Native.RECT r; if (Shell_NotifyIconGetRect(ref q, out r) != 0) continue;
+                        using (var m = new MemoryStream(Convert.FromBase64String(a[9]))) using (var b = new Bitmap(m)) i.Image = new Bitmap(b); i.Plain = Grey(i.Image); i.Shown = Promoted(i.Exe, i.Id, i.Guid); Icons.Add(i); n++;
+                    } catch (Exception) { }
+            }
+            catch (Exception e) { SgcApp.StartLog("dock tray book: " + e.Message); } if (n > 0) SgcApp.StartLog("dock tray: kept " + n + " icons from before");
+        }
 
         // Windows 설정에서 "작업 표시줄에 표시"로 고른 아이콘인지. 안 고른 것은 펼침 창으로
         static bool Promoted(string exe, uint id, Guid g)
@@ -149,7 +177,7 @@ namespace SGCtoys
         {
             var now = new List<string>(); foreach (var t in l) if (!now.Contains(t.Key)) now.Add(t.Key); var old = Settings.Current.TrayOrder; if (old != null) for (int i = 0; i < old.Count; i++) if (!now.Contains(old[i])) now.Insert(i == 0 ? 0 : now.IndexOf(old[i - 1]) + 1, old[i]); if (now.Count > 200) now.RemoveRange(200, now.Count - 200); Settings.Current.TrayOrder = now; Settings.Current.TrayRainbow = false; Settings.Save();
         }
-        public void Sweep() { Band(); bool gone = Repick(); for (int i = Icons.Count - 1; i >= 0; i--) if (!IsWindow(Icons[i].Hwnd)) { if (Icons[i].Image != null) Icons[i].Image.Dispose(); Icons.RemoveAt(i); gone = true; } if (gone) Tell(); }
+        public void Sweep() { Band(); Remember(); bool gone = Repick(); for (int i = Icons.Count - 1; i >= 0; i--) if (!IsWindow(Icons[i].Hwnd)) { if (Icons[i].Image != null) Icons[i].Image.Dispose(); Icons.RemoveAt(i); gone = true; } if (gone) Tell(); }
 
         // 마우스 동작을 앱에 전한다 (버전 4는 좌표와 번호를 담는 방식이 다르다)
         public void Send(TrayIcon i, uint msg, Point at)
